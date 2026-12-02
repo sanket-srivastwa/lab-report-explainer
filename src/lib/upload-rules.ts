@@ -1,0 +1,9 @@
+export const MAX_PDF_BYTES = 10 * 1024 * 1024;
+
+/** Returns an error message, or null when the file is an acceptable PDF. */
+export function validatePdf(file: { name: string; type: string; size: number }): string | null {
+  const isPdf = file.type === "application/pdf" || file.name.toLowerCase().endsWith(".pdf");
+  if (!isPdf) return "Please choose a PDF file.";
+  if (file.size > MAX_PDF_BYTES) return "This file is larger than 10 MB. Please choose a smaller PDF.";
+  return null;
+}
