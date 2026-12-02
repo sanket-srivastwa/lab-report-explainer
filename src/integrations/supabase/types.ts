@@ -14,7 +14,113 @@ export type Database = {
   }
   public: {
     Tables: {
-      [_ in never]: never
+      critical_thresholds: {
+        Row: {
+          high: number | null
+          low: number | null
+          source: string | null
+          test_name: string
+        }
+        ComputedFields: never
+        Insert: {
+          high?: number | null
+          low?: number | null
+          source?: string | null
+          test_name: string
+        }
+        Update: {
+          high?: number | null
+          low?: number | null
+          source?: string | null
+          test_name?: string
+        }
+        Relationships: []
+      }
+      reports: {
+        Row: {
+          created_at: string | null
+          file_path: string | null
+          id: string
+          lab_name: string | null
+          member_id: string | null
+          report_date: string | null
+          status: string | null
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string | null
+          file_path?: string | null
+          id?: string
+          lab_name?: string | null
+          member_id?: string | null
+          report_date?: string | null
+          status?: string | null
+          user_id: string
+        }
+        Update: {
+          created_at?: string | null
+          file_path?: string | null
+          id?: string
+          lab_name?: string | null
+          member_id?: string | null
+          report_date?: string | null
+          status?: string | null
+          user_id?: string
+        }
+        Relationships: []
+      }
+      results: {
+        Row: {
+          confidence: number | null
+          explanation: Json | null
+          id: string
+          ref_high: number | null
+          ref_low: number | null
+          report_id: string | null
+          status: string | null
+          test_name: string | null
+          unit: string | null
+          value_numeric: number | null
+          value_raw: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          confidence?: number | null
+          explanation?: Json | null
+          id?: string
+          ref_high?: number | null
+          ref_low?: number | null
+          report_id?: string | null
+          status?: string | null
+          test_name?: string | null
+          unit?: string | null
+          value_numeric?: number | null
+          value_raw?: string | null
+        }
+        Update: {
+          confidence?: number | null
+          explanation?: Json | null
+          id?: string
+          ref_high?: number | null
+          ref_low?: number | null
+          report_id?: string | null
+          status?: string | null
+          test_name?: string | null
+          unit?: string | null
+          value_numeric?: number | null
+          value_raw?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "results_report_id_fkey"
+            columns: ["report_id"]
+            isOneToOne: false
+            referencedRelation: "reports"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
     }
     Views: {
       [_ in never]: never
