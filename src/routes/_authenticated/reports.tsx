@@ -82,7 +82,8 @@ function ReportsPage() {
           {reports.map((r) => {
             const status = r.status ?? "uploaded";
             return (
-              <li key={r.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-xl border border-border bg-card p-4">
+              <li key={r.id}>
+                <Link to="/reports/$reportId" params={{ reportId: r.id }} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-xl border border-border bg-card p-4 transition-colors hover:border-primary">
                 <div className="min-w-0">
                   <p className="truncate font-medium text-foreground">{r.lab_name ?? "Lab report"}</p>
                   <p className="text-sm text-muted-foreground">
@@ -92,6 +93,7 @@ function ReportsPage() {
                 <span className={`shrink-0 rounded-full px-3 py-1 text-xs font-medium capitalize ${statusStyles[status] ?? statusStyles["uploaded"]}`}>
                   {status.replace("_", " ")}
                 </span>
+                </Link>
               </li>
             );
           })}

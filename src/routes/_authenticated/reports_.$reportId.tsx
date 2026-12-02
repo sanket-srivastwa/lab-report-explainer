@@ -1,0 +1,303 @@
+import { createFileRoute, Link, notFound, useRouter, type ErrorComponentProps } from "@tanstack/react-router";
+import { queryOptions, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
+import { Fragment, useState } from "react";
+import { AlertTriangle, ArrowLeft, ChevronDown, Loader2 } from "lucide-react";
+import { supabase } from "@/integrations/supabase/client";
+import type { Json } from "@/integrations/supabase/types";
+import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
+import {
+  RESULT_STATUSES, STATUS_CHIP, STATUS_LABEL, countByStatus, normalizeStatus, type ResultStatus,
+} from "@/lib/result-status";
+
+type Filter = "all" | ResultStatus;
+const FILTERS: Filter[] = ["all", ...RESULT_STATUSES];
+
+const reportQuery = (id: string) =>
+  queryOptions({
+    queryKey: ["report", id],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("reports")
+        .select("id, lab_name, report_date, status, file_path")
+        .eq("id", id)
+        .maybeSingle();
+      if (error) throw new Error("Could not load this report.");
+      if (!data) throw notFound();
+      return data;
+    },
+  });
+
+const resultsQuery = (id: string) =>
+  queryOptions({
+    queryKey: ["results", id],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("results")
+        .select("id, test_name, value_raw, value_numeric, unit, ref_low, ref_high, status, explanation")
+        .eq("report_id", id)
+        .order("test_name");
+      if (error) throw new Error("Could not load the results.");
+      return data;
+    },
+  });
+
+export const Route = createFileRoute("/_authenticated/reports_/$reportId")({
+  validateSearch: (s: Record<string, unknown>): { filter?: string } =>
+    typeof s["filter"] === "string" ? { filter: s["filter"] } : {},
+  head: () => ({
+    meta: [
+      { title: "Report details · AI Lab Report Explainer" },
+      { name: "description", content: "Each test result explained in plain language." },
+      { property: "og:title", content: "Report details · AI Lab Report Explainer" },
+      { property: "og:description", content: "Each test result explained in plain language." },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary" },
+    ],
+  }),
+  loader: async ({ context, params }) => {
+    await Promise.all([
+      context.queryClient.ensureQueryData(reportQuery(params.reportId)),
+      context.queryClient.ensureQueryData(resultsQuery(params.reportId)),
+    ]);
+  },
+  pendingComponent: () => (
+    <div className="space-y-3">
+      <Skeleton className="h-8 w-64" />
+      <Skeleton className="h-10 w-full" />
+      <Skeleton className="h-64 w-full" />
+    </div>
+  ),
+  errorComponent: DetailsError,
+  notFoundComponent: () => (
+    <div className="rounded-xl border border-border bg-card p-6 text-center">
+      <p className="font-medium text-foreground">Report not found</p>
+      <Link to="/reports" className="mt-2 inline-block text-sm text-primary hover:underline">Back to reports</Link>
+    </div>
+  ),
+  component: DetailsPage,
+});
+
+const BADGE: Record<ResultStatus, string> = {
+  green: "bg-status-green-bg text-status-green-fg border-status-green-fg/30",
+  yellow: "bg-status-yellow-bg text-status-yellow-fg border-status-yellow-fg/30",
+  red: "bg-status-red-bg text-status-red-fg border-status-red-fg/30",
+  needs_review: "bg-muted text-muted-foreground border-border",
+};
+const DOT: Record<ResultStatus, string> = {
+  green: "bg-status-green-fg", yellow: "bg-status-yellow-fg", red: "bg-status-red-fg", needs_review: "bg-muted-foreground",
+};
+
+function StatusBadge({ status }: { status: ResultStatus }) {
+  return (
+    <span className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border px-2.5 py-0.5 text-xs font-medium ${BADGE[status]}`}>
+      <span className={`size-2 rounded-full ${DOT[status]}`} aria-hidden />
+      {STATUS_LABEL[status]}
+    </span>
+  );
+}
+
+const SECTIONS: { key: string; label: string }[] = [
+  { key: "what_it_measures", label: "What it measures" },
+  { key: "meaning", label: "What your result means" },
+  { key: "possible_factors", label: "Possible factors" },
+  { key: "lifestyle_tips", label: "Lifestyle tips" },
+  { key: "talk_to_doctor", label: "When to talk to your doctor" },
+];
+
+function renderValue(v: Json | undefined) {
+  if (v == null || v === "") return null;
+  if (Array.isArray(v)) {
+    const items = v.filter((x) => x != null && x !== "");
+    if (items.length === 0) return null;
+    return <ul className="list-disc space-y-1 pl-5">{items.map((x, i) => <li key={i}>{String(x)}</li>)}</ul>;
+  }
+  if (typeof v === "object") return <p>{JSON.stringify(v)}</p>;
+  return <p>{String(v)}</p>;
+}
+
+function Explanation({ explanation }: { explanation: Json | null }) {
+  const obj = explanation && typeof explanation === "object" && !Array.isArray(explanation) ? explanation : null;
+  const parts = obj
+    ? SECTIONS.map((s) => ({ ...s, node: renderValue(obj[s.key]) })).filter((s) => s.node)
+    : [];
+  if (parts.length === 0) return <p className="text-sm text-muted-foreground">Explanation not available</p>;
+  return (
+    <div className="grid gap-4 sm:grid-cols-2">
+      {parts.map((s) => (
+        <div key={s.key} className="text-sm text-foreground">
+          <h4 className="mb-1 font-semibold text-foreground">{s.label}</h4>
+          {s.node}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function formatRange(low: number | null, high: number | null) {
+  if (low == null && high == null) return "—";
+  if (low == null) return `≤ ${high}`;
+  if (high == null) return `≥ ${low}`;
+  return `${low} – ${high}`;
+}
+
+function DetailsPage() {
+  const { reportId } = Route.useParams();
+  const search = Route.useSearch();
+  const navigate = Route.useNavigate();
+  const queryClient = useQueryClient();
+  const filter: Filter = FILTERS.includes(search.filter as Filter) ? (search.filter as Filter) : "all";
+  const [open, setOpen] = useState<string | null>(null);
+  const [retrying, setRetrying] = useState(false);
+
+  const { data: report } = useSuspenseQuery({
+    ...reportQuery(reportId),
+    refetchInterval: (q) => (q.state.data?.status === "processing" ? 3000 : false),
+  });
+  const processing = report.status === "processing";
+  const { data: results } = useSuspenseQuery({
+    ...resultsQuery(reportId),
+    refetchInterval: processing ? 3000 : false,
+  });
+
+  const counts = countByStatus(results);
+  const visible = filter === "all" ? results : results.filter((r) => normalizeStatus(r.status) === filter);
+
+  async function retry() {
+    setRetrying(true);
+    try {
+      const { error } = await supabase.functions.invoke("process-report", {
+        body: { report_id: report.id, file_path: report.file_path },
+      });
+      if (!error) await supabase.from("reports").update({ status: "processing" }).eq("id", report.id);
+    } catch {
+      // ignore; status stays as is
+    }
+    await queryClient.invalidateQueries({ queryKey: ["report", reportId] });
+    await queryClient.invalidateQueries({ queryKey: ["reports"] });
+    setRetrying(false);
+  }
+
+  return (
+    <div className="space-y-6">
+      <Link to="/reports" className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
+        <ArrowLeft className="size-4" /> Back to reports
+      </Link>
+
+      <div>
+        <h1 className="text-2xl font-semibold text-foreground">{report.lab_name ?? "Lab report"}</h1>
+        <p className="text-sm text-muted-foreground">
+          Report date: {report.report_date ? new Date(report.report_date).toLocaleDateString(undefined, { dateStyle: "medium" }) : "—"}
+        </p>
+      </div>
+
+      <div className="flex flex-wrap gap-2">
+        {RESULT_STATUSES.map((s) => (
+          <span key={s} className={`inline-flex items-center gap-2 rounded-full border px-3 py-1 text-sm font-medium ${BADGE[s]}`}>
+            <span className={`size-2 rounded-full ${DOT[s]}`} aria-hidden />
+            {STATUS_CHIP[s]}: {counts[s]}
+          </span>
+        ))}
+      </div>
+
+      {processing && (
+        <div role="status" className="flex items-center gap-3 rounded-xl border border-border bg-accent p-4 text-accent-foreground">
+          <Loader2 className="size-5 shrink-0 animate-spin" aria-hidden />
+          <div>
+            <p className="font-medium">Analysing your report…</p>
+            <p className="text-sm">This usually takes a minute. This page updates automatically.</p>
+          </div>
+        </div>
+      )}
+
+      {report.status === "failed" && (
+        <div role="alert" className="flex flex-col gap-3 rounded-xl border border-destructive/30 bg-destructive/5 p-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-start gap-3">
+            <AlertTriangle className="mt-0.5 size-5 shrink-0 text-destructive" aria-hidden />
+            <div>
+              <p className="font-medium text-foreground">We couldn't read this report</p>
+              <p className="text-sm text-muted-foreground">Something went wrong while analysing it. You can try again.</p>
+            </div>
+          </div>
+          <Button variant="outline" onClick={retry} disabled={retrying}>
+            {retrying && <Loader2 className="size-4 animate-spin" />} Try again
+          </Button>
+        </div>
+      )}
+
+      <div role="group" aria-label="Filter results" className="flex flex-wrap gap-2">
+        {FILTERS.map((f) => (
+          <Button
+            key={f}
+            size="sm"
+            variant={filter === f ? "default" : "outline"}
+            aria-pressed={filter === f}
+            onClick={() => navigate({ to: ".", search: f === "all" ? {} : { filter: f }, replace: true })}
+          >
+            {f === "all" ? "All" : STATUS_CHIP[f]}
+          </Button>
+        ))}
+      </div>
+
+      {visible.length === 0 ? (
+        <div className="rounded-xl border border-dashed border-border bg-card p-8 text-center text-sm text-muted-foreground">
+          {results.length === 0
+            ? processing ? "Results will appear here once analysis finishes." : "No results for this report yet."
+            : "No results match this filter."}
+        </div>
+      ) : (
+        <div className="overflow-x-auto rounded-xl border border-border bg-card">
+          <table className="w-full text-left text-sm">
+            <thead className="border-b border-border bg-muted text-muted-foreground">
+              <tr>
+                <th className="px-4 py-3 font-medium">Test</th>
+                <th className="px-4 py-3 font-medium">Value</th>
+                <th className="px-4 py-3 font-medium">Reference range</th>
+                <th className="px-4 py-3 font-medium">Status</th>
+                <th className="w-8 px-2 py-3"><span className="sr-only">Expand</span></th>
+              </tr>
+            </thead>
+            <tbody>
+              {visible.map((r) => {
+                const isOpen = open === r.id;
+                const value = r.value_raw ?? (r.value_numeric != null ? String(r.value_numeric) : "—");
+                return (
+                  <Fragment key={r.id}>
+                    <tr
+                      className="cursor-pointer border-b border-border last:border-0 hover:bg-muted/50"
+                      onClick={() => setOpen(isOpen ? null : r.id)}
+                      onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setOpen(isOpen ? null : r.id); } }}
+                      tabIndex={0}
+                      aria-expanded={isOpen}
+                    >
+                      <td className="px-4 py-3 font-medium text-foreground">{r.test_name ?? "Unnamed test"}</td>
+                      <td className="whitespace-nowrap px-4 py-3 text-foreground">{value}{r.unit ? ` ${r.unit}` : ""}</td>
+                      <td className="whitespace-nowrap px-4 py-3 text-muted-foreground">{formatRange(r.ref_low, r.ref_high)}{r.unit && (r.ref_low != null || r.ref_high != null) ? ` ${r.unit}` : ""}</td>
+                      <td className="px-4 py-3"><StatusBadge status={normalizeStatus(r.status)} /></td>
+                      <td className="px-2 py-3"><ChevronDown className={`size-4 text-muted-foreground transition-transform ${isOpen ? "rotate-180" : ""}`} aria-hidden /></td>
+                    </tr>
+                    {isOpen && (
+                      <tr className="border-b border-border bg-muted/30 last:border-0">
+                        <td colSpan={5} className="px-4 py-4"><Explanation explanation={r.explanation} /></td>
+                      </tr>
+                    )}
+                  </Fragment>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function DetailsError({ error, reset }: ErrorComponentProps) {
+  const router = useRouter();
+  return (
+    <div className="rounded-xl border border-destructive/30 bg-card p-6 text-center">
+      <p className="font-medium text-destructive">{error instanceof Error ? error.message : "Something went wrong."}</p>
+      <Button className="mt-4" variant="outline" onClick={() => { router.invalidate(); reset(); }}>Try again</Button>
+    </div>
+  );
+}
