@@ -1,7 +1,8 @@
 import { createFileRoute, Link, notFound, useRouter, type ErrorComponentProps } from "@tanstack/react-router";
 import { queryOptions, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { Fragment, useState } from "react";
-import { AlertTriangle, ArrowLeft, ChevronDown, Loader2 } from "lucide-react";
+import { AlertTriangle, ArrowDown, ArrowLeft, ArrowRight, ArrowUp, ChevronDown, GitCompareArrows, Loader2, Minus } from "lucide-react";
+import { TREND_LABEL, parseTrend, summaryToText, type Trend } from "@/lib/records";
 import { supabase } from "@/integrations/supabase/client";
 import { useServerFn } from "@tanstack/react-start";
 import { processReport } from "@/lib/process-report.functions";
@@ -21,7 +22,7 @@ const reportQuery = (id: string) =>
     queryFn: async () => {
       const { data, error } = await supabase
         .from("reports")
-        .select("id, lab_name, report_date, status, file_path")
+        .select("id, lab_name, title, report_date, status, file_path, summary")
         .eq("id", id)
         .maybeSingle();
       if (error) throw new Error("Could not load this report.");
@@ -36,7 +37,7 @@ const resultsQuery = (id: string) =>
     queryFn: async () => {
       const { data, error } = await supabase
         .from("results")
-        .select("id, test_name, value_raw, value_numeric, unit, ref_low, ref_high, status, explanation")
+        .select("id, test_name, value_raw, value_numeric, unit, ref_low, ref_high, status, explanation, trend")
         .eq("report_id", id)
         .order("test_name");
       if (error) throw new Error("Could not load the results.");
@@ -136,6 +137,45 @@ function Explanation({ explanation }: { explanation: Json | null }) {
   );
 }
 
+const fmtDate = (d: string) => new Date(d).toLocaleDateString(undefined, { dateStyle: "medium" });
+
+function previousText(t: Trend, unit: string | null) {
+  if (!t.previousValue && !t.previousDate) return null;
+  return `Last time: ${t.previousValue ?? "—"}${t.previousValue && unit ? ` ${unit}` : ""}${t.previousDate ? ` on ${fmtDate(t.previousDate)}` : ""}`;
+}
+
+function TrendCell({ trend, unit }: { trend: Trend; unit: string | null }) {
+  const Icon = trend.kind === "closer" ? ArrowDown : trend.kind === "further" ? ArrowUp : trend.kind === "same" ? ArrowRight : Minus;
+  const color = trend.kind === "closer" ? "text-status-green-fg" : trend.kind === "further" ? "text-status-yellow-fg" : "text-muted-foreground";
+  const label = TREND_LABEL[trend.kind].replace(/^[↓↑→]\s*/, "");
+  const prev = previousText(trend, unit);
+  return (
+    <span className="inline-flex items-center gap-1.5 whitespace-nowrap text-sm text-foreground" title={prev ?? undefined}>
+      <Icon className={`size-4 shrink-0 ${color}`} aria-hidden />
+      {label}
+    </span>
+  );
+}
+
+function SummarySection({ summary }: { summary: Json | null }) {
+  const { paragraphs, points } = summaryToText(summary);
+  return (
+    <section aria-labelledby="compare-heading" className="rounded-xl border border-border bg-card p-4">
+      <h2 id="compare-heading" className="flex items-center gap-2 font-semibold text-foreground">
+        <GitCompareArrows className="size-5 text-primary" aria-hidden /> Compared with your earlier reports
+      </h2>
+      {paragraphs.length === 0 && points.length === 0 ? (
+        <p className="mt-2 text-sm text-muted-foreground">No comparison yet. It appears once you have earlier reports to compare with.</p>
+      ) : (
+        <div className="mt-2 space-y-2 text-sm text-foreground">
+          {paragraphs.map((p, i) => <p key={i}>{p}</p>)}
+          {points.length > 0 && <ul className="list-disc space-y-1 pl-5">{points.map((p, i) => <li key={i}>{p}</li>)}</ul>}
+        </div>
+      )}
+    </section>
+  );
+}
+
 function formatRange(low: number | null, high: number | null) {
   if (low == null && high == null) return "—";
   if (low == null) return `≤ ${high}`;
@@ -185,11 +225,14 @@ function DetailsPage() {
       </Link>
 
       <div>
-        <h1 className="text-2xl font-semibold text-foreground">{report.lab_name ?? "Lab report"}</h1>
+        <h1 className="text-2xl font-semibold text-foreground">{report.title || report.lab_name || "Lab report"}</h1>
+        {report.title && report.lab_name && <p className="text-sm text-muted-foreground">{report.lab_name}</p>}
         <p className="text-sm text-muted-foreground">
           Report date: {report.report_date ? new Date(report.report_date).toLocaleDateString(undefined, { dateStyle: "medium" }) : "—"}
         </p>
       </div>
+
+      <SummarySection summary={report.summary} />
 
       <div className="flex flex-wrap gap-2">
         {RESULT_STATUSES.map((s) => (
@@ -254,12 +297,15 @@ function DetailsPage() {
                 <th className="px-4 py-3 font-medium">Value</th>
                 <th className="px-4 py-3 font-medium">Reference range</th>
                 <th className="px-4 py-3 font-medium">Status</th>
+                <th className="px-4 py-3 font-medium">Since last time</th>
                 <th className="w-8 px-2 py-3"><span className="sr-only">Expand</span></th>
               </tr>
             </thead>
             <tbody>
               {visible.map((r) => {
                 const isOpen = open === r.id;
+                const trend = parseTrend(r.trend);
+                const prev = previousText(trend, r.unit);
                 const value = r.value_raw ?? (r.value_numeric != null ? String(r.value_numeric) : "—");
                 return (
                   <Fragment key={r.id}>
@@ -274,11 +320,15 @@ function DetailsPage() {
                       <td className="whitespace-nowrap px-4 py-3 text-foreground">{value}{r.unit ? ` ${r.unit}` : ""}</td>
                       <td className="whitespace-nowrap px-4 py-3 text-muted-foreground">{formatRange(r.ref_low, r.ref_high)}{r.unit && (r.ref_low != null || r.ref_high != null) ? ` ${r.unit}` : ""}</td>
                       <td className="px-4 py-3"><StatusBadge status={normalizeStatus(r.status)} /></td>
+                      <td className="px-4 py-3"><TrendCell trend={trend} unit={r.unit} /></td>
                       <td className="px-2 py-3"><ChevronDown className={`size-4 text-muted-foreground transition-transform ${isOpen ? "rotate-180" : ""}`} aria-hidden /></td>
                     </tr>
                     {isOpen && (
                       <tr className="border-b border-border bg-muted/30 last:border-0">
-                        <td colSpan={5} className="px-4 py-4"><Explanation explanation={r.explanation} /></td>
+                        <td colSpan={6} className="space-y-3 px-4 py-4">
+                          {prev && <p className="text-sm text-muted-foreground">{prev}</p>}
+                          <Explanation explanation={r.explanation} />
+                        </td>
                       </tr>
                     )}
                   </Fragment>

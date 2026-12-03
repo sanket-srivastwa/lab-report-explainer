@@ -7,6 +7,8 @@ import { ArrowLeft, FileUp, Loader2 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { validatePdf } from "@/lib/upload-rules";
+import { Input } from "@/components/ui/input";
+import { RECORD_TYPES, RECORD_TYPE_LABEL, type RecordType } from "@/lib/records";
 
 export const Route = createFileRoute("/_authenticated/upload")({
   head: () => ({
@@ -29,6 +31,9 @@ function UploadPage() {
   const [file, setFile] = useState<File | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [title, setTitle] = useState("");
+  const [recordType, setRecordType] = useState<RecordType>("lab_report");
+  const [reportDate, setReportDate] = useState("");
   const process = useServerFn(processReport);
 
   function pick(f: File | undefined) {
@@ -50,20 +55,23 @@ function UploadPage() {
 
       const { data: report, error: insErr } = await supabase
         .from("reports")
-        .insert({ user_id: user.id, file_path: path, status: "uploaded" })
+        .insert({ user_id: user.id, file_path: path, status: "uploaded", record_type: recordType, title: title.trim() || null, report_date: reportDate || null })
         .select("id")
         .single();
       if (insErr || !report) throw new Error("The report could not be saved. Please try again.");
 
       // Processing failures are recorded on the report's status by the server; no error is shown here.
-      try {
-        await process({ data: { report_id: report.id, file_path: path } });
-      } catch {
-        // ignore
+      if (recordType === "lab_report") {
+        try {
+          await process({ data: { report_id: report.id, file_path: path } });
+        } catch {
+          // ignore
+        }
       }
 
       await queryClient.invalidateQueries({ queryKey: ["reports"] });
-      navigate({ to: "/reports" });
+      await queryClient.invalidateQueries({ queryKey: ["records"] });
+      navigate({ to: recordType === "lab_report" ? "/reports" : "/records" });
     } catch (e) {
       setError(e instanceof Error ? e.message : "Something went wrong.");
       setBusy(false);
@@ -93,6 +101,24 @@ function UploadPage() {
           onChange={(e) => pick(e.target.files?.[0])}
         />
       </label>
+
+      <div className="grid gap-4 sm:grid-cols-2">
+        <label className="space-y-1 sm:col-span-2">
+          <span className="text-sm font-medium text-foreground">Title <span className="font-normal text-muted-foreground">(optional)</span></span>
+          <Input value={title} maxLength={120} disabled={busy} placeholder="e.g. Annual check-up" onChange={(e) => setTitle(e.target.value)} />
+        </label>
+        <label className="space-y-1">
+          <span className="text-sm font-medium text-foreground">Record type</span>
+          <select value={recordType} disabled={busy} onChange={(e) => setRecordType(e.target.value as RecordType)}
+            className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm text-foreground">
+            {RECORD_TYPES.map((t) => <option key={t} value={t}>{RECORD_TYPE_LABEL[t]}</option>)}
+          </select>
+        </label>
+        <label className="space-y-1">
+          <span className="text-sm font-medium text-foreground">Report date <span className="font-normal text-muted-foreground">(optional)</span></span>
+          <Input type="date" value={reportDate} disabled={busy} max={new Date().toISOString().slice(0, 10)} onChange={(e) => setReportDate(e.target.value)} />
+        </label>
+      </div>
 
       {error && <p role="alert" className="rounded-md bg-destructive/10 px-3 py-2 text-sm text-destructive">{error}</p>}
 

@@ -36,3 +36,4 @@ use the editor.
 - Report processing goes through the processReport server function (src/lib/process-report.functions.ts), not a Supabase Edge Function; it reads N8N_WEBHOOK_URL server-side and marks the report 'failed' on any webhook problem. Why: the platform blocks new edge functions on this stack and the URL must stay off the client.
 - src/start.ts registers attachSupabaseAuth so requireSupabaseAuth server functions receive the user's bearer token.
 - The demo report is inserted from the browser via RLS using src/lib/demo-report.ts. Why: no privileges beyond the user's own rows are needed.
+- Trend and summary JSON are read only through src/lib/records.ts (parseTrend, summaryToText), which tolerates several shapes. Why: n8n's output format isn't fixed yet.

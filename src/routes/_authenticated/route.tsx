@@ -41,6 +41,12 @@ function AppLayout() {
             </Button>
           </div>
         </div>
+        <nav aria-label="Main" className="mx-auto flex max-w-4xl gap-1 overflow-x-auto px-4 pb-2 text-sm">
+          {([["/reports", "Reports"], ["/records", "My records"], ["/trends", "Trends"]] as const).map(([to, label]) => (
+            <Link key={to} to={to} className="rounded-md px-3 py-1.5 text-muted-foreground hover:bg-muted hover:text-foreground"
+              activeProps={{ className: "bg-accent text-accent-foreground font-medium" }}>{label}</Link>
+          ))}
+        </nav>
       </header>
       <main className="mx-auto max-w-4xl px-4 py-8">
         <Outlet />
