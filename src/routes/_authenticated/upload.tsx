@@ -31,6 +31,7 @@ function UploadPage() {
   const [file, setFile] = useState<File | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [analysing, setAnalysing] = useState(false);
   const [title, setTitle] = useState("");
   const [recordType, setRecordType] = useState<RecordType>("lab_report");
   const [reportDate, setReportDate] = useState("");
@@ -60,8 +61,9 @@ function UploadPage() {
         .single();
       if (insErr || !report) throw new Error("The report could not be saved. Please try again.");
 
-      // Processing failures are recorded on the report's status by the server; no error is shown here.
+      // Analysis is performed directly; the saved report retains any failure details.
       if (recordType === "lab_report") {
+        setAnalysing(true);
         try {
           await process({ data: { report_id: report.id, file_path: path } });
         } catch {
@@ -71,10 +73,13 @@ function UploadPage() {
 
       await queryClient.invalidateQueries({ queryKey: ["reports"] });
       await queryClient.invalidateQueries({ queryKey: ["records"] });
-      navigate({ to: recordType === "lab_report" ? "/reports" : "/records" });
+      await queryClient.invalidateQueries({ queryKey: ["report", report.id] });
+      if (recordType === "lab_report") navigate({ to: "/reports/$reportId", params: { reportId: report.id } });
+      else navigate({ to: "/records" });
     } catch (e) {
       setError(e instanceof Error ? e.message : "Something went wrong.");
       setBusy(false);
+      setAnalysing(false);
     }
   }
 
@@ -128,7 +133,7 @@ function UploadPage() {
       {error && <p role="alert" className="rounded-md bg-destructive/10 px-3 py-2 text-base text-destructive">{error}</p>}
 
       <Button className="w-full" disabled={!file || busy} onClick={handleUpload}>
-        {busy ? <><Loader2 className="size-4 animate-spin" /> Uploading…</> : "Upload report"}
+        {busy ? <><Loader2 className="size-4 animate-spin" /> {analysing ? "Analysing…" : "Uploading…"}</> : "Upload report"}
       </Button>
     </div>
   );

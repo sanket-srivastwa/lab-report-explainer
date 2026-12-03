@@ -183,6 +183,7 @@ function DetailsPage() {
   const filter: Filter = FILTERS.includes(search.filter as Filter) ? (search.filter as Filter) : "all";
   const [open, setOpen] = useState<string | null>(null);
   const [retrying, setRetrying] = useState(false);
+  const [retryError, setRetryError] = useState<string | null>(null);
   const process = useServerFn(processReport);
 
   const { data: report } = useSuspenseQuery({
@@ -200,12 +201,18 @@ function DetailsPage() {
 
   async function retry() {
     setRetrying(true);
+    setRetryError(null);
     try {
-      if (report.file_path) await process({ data: { report_id: report.id, file_path: report.file_path } });
+      if (report.file_path) {
+        const result = await process({ data: { report_id: report.id, file_path: report.file_path } });
+        if (!result.ok) setRetryError(result.error);
+      }
     } catch {
-      // ignore; status stays as is
+      setRetryError("Could not start analysis. Please try again.");
     }
     await queryClient.invalidateQueries({ queryKey: ["report", reportId] });
+    await queryClient.invalidateQueries({ queryKey: ["results", reportId] });
+    await queryClient.invalidateQueries({ queryKey: ["records"] });
     await queryClient.invalidateQueries({ queryKey: ["reports"] });
     setRetrying(false);
   }
@@ -254,7 +261,7 @@ function DetailsPage() {
             <AlertTriangle className="mt-0.5 size-5 shrink-0 text-destructive" aria-hidden />
             <div>
               <p className="font-medium text-foreground">We couldn't read this report</p>
-              <p className="text-base text-muted-foreground">Something went wrong while analysing it. You can try again.</p>
+              <p className="text-base text-muted-foreground">{retryError ?? (report.summary && typeof report.summary === "object" && !Array.isArray(report.summary) && typeof report.summary["processing_error"] === "string" ? report.summary["processing_error"] : "Something went wrong while analysing it. You can try again.")}</p>
             </div>
           </div>
           <Button variant="outline" onClick={retry} disabled={retrying}>

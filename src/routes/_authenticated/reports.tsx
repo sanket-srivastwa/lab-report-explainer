@@ -1,7 +1,6 @@
-import { createFileRoute, Link, useNavigate, useRouter, type ErrorComponentProps } from "@tanstack/react-router";
-import { queryOptions, useMutation, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
-import { FileText, FlaskConical, Loader2, Upload } from "lucide-react";
-import { DEMO_LAB_NAME, DEMO_RESULTS } from "@/lib/demo-report";
+import { createFileRoute, Link, useRouter, type ErrorComponentProps } from "@tanstack/react-router";
+import { queryOptions, useSuspenseQuery } from "@tanstack/react-query";
+import { FileText, Upload } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -59,29 +58,6 @@ function formatDate(value: string | null, withTime = false) {
 
 function ReportsPage() {
   const { data: reports } = useSuspenseQuery(reportsQuery);
-  const { user } = Route.useRouteContext();
-  const queryClient = useQueryClient();
-  const navigate = useNavigate();
-  const demo = useMutation({
-    mutationFn: async () => {
-      const { data: report, error } = await supabase
-        .from("reports")
-        .insert({ user_id: user.id, status: "done", lab_name: DEMO_LAB_NAME, report_date: new Date().toISOString().slice(0, 10) })
-        .select("id")
-        .single();
-      if (error || !report) throw new Error("Could not create the demo report.");
-      const { error: resErr } = await supabase.from("results").insert(DEMO_RESULTS.map((r) => ({ ...r, report_id: report.id })));
-      if (resErr) {
-        await supabase.from("reports").delete().eq("id", report.id);
-        throw new Error("Could not add the demo results.");
-      }
-      return report.id;
-    },
-    onSuccess: async (id) => {
-      await queryClient.invalidateQueries({ queryKey: ["reports"] });
-      navigate({ to: "/reports/$reportId", params: { reportId: id } });
-    },
-  });
 
   return (
     <div className="space-y-6">
@@ -91,15 +67,11 @@ function ReportsPage() {
           <p className="text-base text-muted-foreground">Upload a lab report PDF to get each result explained in plain language.</p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <Button variant="outline" onClick={() => demo.mutate()} disabled={demo.isPending}>
-            {demo.isPending ? <Loader2 className="size-4 animate-spin" /> : <FlaskConical className="size-4" />} Load demo report
-          </Button>
           <Button asChild>
             <Link to="/upload"><Upload className="size-4" /> Upload report</Link>
           </Button>
         </div>
       </div>
-      {demo.error && <p role="alert" className="rounded-md bg-destructive/10 px-3 py-2 text-base text-destructive">{demo.error.message}</p>}
 
       {reports.length === 0 ? (
         <div className="rounded-xl border border-dashed border-border bg-card p-10 text-center">

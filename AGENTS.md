@@ -33,9 +33,8 @@ use the editor.
 - Data access uses the browser Supabase client directly; RLS on reports/results/storage enforces per-user access. Why: no server-side privileges needed yet.
 - Signed-in pages live under src/routes/_authenticated/ (ssr: false gate); / redirects to /reports. Why: session is in browser storage.
 - The disclaimer banner renders once in __root.tsx so every page shows it.
-- Report processing goes through the processReport server function (src/lib/process-report.functions.ts), not a Supabase Edge Function; it reads N8N_WEBHOOK_URL server-side and marks the report 'failed' on any webhook problem. Why: the platform blocks new edge functions on this stack and the URL must stay off the client.
+- Report processing uses authenticated processReport and the AI Gateway to extract private PDFs; deterministic helpers classify reference ranges and date/unit-matched history. Why: extracted data needs validation and model guesses must not decide comparisons.
 - src/start.ts registers attachSupabaseAuth so requireSupabaseAuth server functions receive the user's bearer token.
-- The demo report is inserted from the browser via RLS using src/lib/demo-report.ts. Why: no privileges beyond the user's own rows are needed.
-- Trend and summary JSON are read only through src/lib/records.ts (parseTrend, summaryToText), which tolerates several shapes. Why: n8n's output format isn't fixed yet.
+- Trend and summary JSON are read only through src/lib/records.ts (parseTrend, summaryToText), which tolerates several shapes. Why: persisted records may have different JSON shapes.
 - Result status visuals come from src/components/status-badge.tsx (colour + icon + text label together). Why: colour must never be the only signal.
 - Results show as cards below md and as a table from md up in Report Details. Why: tables are unreadable on phones.
