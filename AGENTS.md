@@ -33,4 +33,6 @@ use the editor.
 - Data access uses the browser Supabase client directly; RLS on reports/results/storage enforces per-user access. Why: no server-side privileges needed yet.
 - Signed-in pages live under src/routes/_authenticated/ (ssr: false gate); / redirects to /reports. Why: session is in browser storage.
 - The disclaimer banner renders once in __root.tsx so every page shows it.
-- Upload calls the "process-report" edge function and silently keeps status 'uploaded' if it fails. Why: the function is built later.
+- Report processing goes through the processReport server function (src/lib/process-report.functions.ts), not a Supabase Edge Function; it reads N8N_WEBHOOK_URL server-side and marks the report 'failed' on any webhook problem. Why: the platform blocks new edge functions on this stack and the URL must stay off the client.
+- src/start.ts registers attachSupabaseAuth so requireSupabaseAuth server functions receive the user's bearer token.
+- The demo report is inserted from the browser via RLS using src/lib/demo-report.ts. Why: no privileges beyond the user's own rows are needed.

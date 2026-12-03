@@ -3,6 +3,8 @@ import { queryOptions, useQueryClient, useSuspenseQuery } from "@tanstack/react-
 import { Fragment, useState } from "react";
 import { AlertTriangle, ArrowLeft, ChevronDown, Loader2 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
+import { useServerFn } from "@tanstack/react-start";
+import { processReport } from "@/lib/process-report.functions";
 import type { Json } from "@/integrations/supabase/types";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -149,6 +151,7 @@ function DetailsPage() {
   const filter: Filter = FILTERS.includes(search.filter as Filter) ? (search.filter as Filter) : "all";
   const [open, setOpen] = useState<string | null>(null);
   const [retrying, setRetrying] = useState(false);
+  const process = useServerFn(processReport);
 
   const { data: report } = useSuspenseQuery({
     ...reportQuery(reportId),
@@ -166,10 +169,7 @@ function DetailsPage() {
   async function retry() {
     setRetrying(true);
     try {
-      const { error } = await supabase.functions.invoke("process-report", {
-        body: { report_id: report.id, file_path: report.file_path },
-      });
-      if (!error) await supabase.from("reports").update({ status: "processing" }).eq("id", report.id);
+      if (report.file_path) await process({ data: { report_id: report.id, file_path: report.file_path } });
     } catch {
       // ignore; status stays as is
     }

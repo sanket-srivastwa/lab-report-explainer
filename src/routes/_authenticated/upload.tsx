@@ -1,5 +1,7 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
+import { useServerFn } from "@tanstack/react-start";
+import { processReport } from "@/lib/process-report.functions";
 import { useState } from "react";
 import { ArrowLeft, FileUp, Loader2 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
@@ -27,6 +29,7 @@ function UploadPage() {
   const [file, setFile] = useState<File | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const process = useServerFn(processReport);
 
   function pick(f: File | undefined) {
     setError(null);
@@ -52,14 +55,9 @@ function UploadPage() {
         .single();
       if (insErr || !report) throw new Error("The report could not be saved. Please try again.");
 
-      // The processing function may not exist yet; failures here are silent and the status stays 'uploaded'.
+      // Processing failures are recorded on the report's status by the server; no error is shown here.
       try {
-        const { error: fnErr } = await supabase.functions.invoke("process-report", {
-          body: { report_id: report.id, file_path: path },
-        });
-        if (!fnErr) {
-          await supabase.from("reports").update({ status: "processing" }).eq("id", report.id);
-        }
+        await process({ data: { report_id: report.id, file_path: path } });
       } catch {
         // ignore
       }
