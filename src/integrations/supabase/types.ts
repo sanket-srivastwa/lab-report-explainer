@@ -43,8 +43,11 @@ export type Database = {
           id: string
           lab_name: string | null
           member_id: string | null
+          record_type: string | null
           report_date: string | null
           status: string | null
+          summary: Json | null
+          title: string | null
           user_id: string
         }
         ComputedFields: never
@@ -54,8 +57,11 @@ export type Database = {
           id?: string
           lab_name?: string | null
           member_id?: string | null
+          record_type?: string | null
           report_date?: string | null
           status?: string | null
+          summary?: Json | null
+          title?: string | null
           user_id: string
         }
         Update: {
@@ -64,8 +70,11 @@ export type Database = {
           id?: string
           lab_name?: string | null
           member_id?: string | null
+          record_type?: string | null
           report_date?: string | null
           status?: string | null
+          summary?: Json | null
+          title?: string | null
           user_id?: string
         }
         Relationships: []
@@ -79,7 +88,9 @@ export type Database = {
           ref_low: number | null
           report_id: string | null
           status: string | null
+          test_key: string | null
           test_name: string | null
+          trend: Json | null
           unit: string | null
           value_numeric: number | null
           value_raw: string | null
@@ -93,7 +104,9 @@ export type Database = {
           ref_low?: number | null
           report_id?: string | null
           status?: string | null
+          test_key?: string | null
           test_name?: string | null
+          trend?: Json | null
           unit?: string | null
           value_numeric?: number | null
           value_raw?: string | null
@@ -106,7 +119,9 @@ export type Database = {
           ref_low?: number | null
           report_id?: string | null
           status?: string | null
+          test_key?: string | null
           test_name?: string | null
+          trend?: Json | null
           unit?: string | null
           value_numeric?: number | null
           value_raw?: string | null
@@ -120,6 +135,28 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      test_aliases: {
+        Row: {
+          alias: string
+          canonical_name: string | null
+          canonical_unit: string | null
+          test_key: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          alias: string
+          canonical_name?: string | null
+          canonical_unit?: string | null
+          test_key?: string | null
+        }
+        Update: {
+          alias?: string
+          canonical_name?: string | null
+          canonical_unit?: string | null
+          test_key?: string | null
+        }
+        Relationships: []
       }
     }
     Views: {
