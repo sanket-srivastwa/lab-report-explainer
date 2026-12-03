@@ -87,7 +87,7 @@ function RecordsPage() {
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-semibold text-foreground">My records</h1>
-        <p className="text-sm text-muted-foreground">Everything you've uploaded, in one place.</p>
+        <p className="text-base text-muted-foreground">Everything you've uploaded, in one place.</p>
       </div>
 
       <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto_auto]">
@@ -97,12 +97,12 @@ function RecordsPage() {
           <Input className="pl-9" placeholder="Search by title or lab" value={q} onChange={(e) => set({ q: e.target.value })} />
         </label>
         <select aria-label="Record type" value={type} onChange={(e) => set({ type: e.target.value === "all" ? "" : e.target.value })}
-          className="h-9 rounded-md border border-input bg-background px-3 text-sm text-foreground">
+          className="h-9 rounded-md border border-input bg-background px-3 text-base text-foreground">
           <option value="all">All types</option>
           {RECORD_TYPES.map((t) => <option key={t} value={t}>{RECORD_TYPE_LABEL[t]}</option>)}
         </select>
         <select aria-label="Sort by date" value={sort} onChange={(e) => set({ sort: e.target.value === "newest" ? "" : e.target.value })}
-          className="h-9 rounded-md border border-input bg-background px-3 text-sm text-foreground">
+          className="h-9 rounded-md border border-input bg-background px-3 text-base text-foreground">
           <option value="newest">Newest first</option>
           <option value="oldest">Oldest first</option>
         </select>
@@ -112,7 +112,7 @@ function RecordsPage() {
         <div className="rounded-xl border border-dashed border-border bg-card p-10 text-center">
           <FileText className="mx-auto size-10 text-muted-foreground" aria-hidden />
           <p className="mt-3 font-medium text-foreground">{data.length === 0 ? "No records yet" : "No records match"}</p>
-          <p className="text-sm text-muted-foreground">{data.length === 0 ? "Your uploads will appear here." : "Try a different search or type."}</p>
+          <p className="text-base text-muted-foreground">{data.length === 0 ? "Your uploads will appear here." : "Try a different search or type."}</p>
         </div>
       ) : (
         <ul className="space-y-3">
@@ -123,12 +123,12 @@ function RecordsPage() {
               <>
                 <div className="min-w-0">
                   <p className="truncate font-medium text-foreground">{r.title || r.lab_name || RECORD_TYPE_LABEL[rt]}</p>
-                  <p className="text-sm text-muted-foreground">{RECORD_TYPE_LABEL[rt]} · Report date: {fmt(r.report_date)}</p>
+                  <p className="text-base text-muted-foreground">{RECORD_TYPE_LABEL[rt]} · Report date: {fmt(r.report_date)}</p>
                 </div>
                 <span className={`shrink-0 rounded-full px-3 py-1 text-xs font-medium capitalize ${statusStyles[status] ?? statusStyles["uploaded"]}`}>{status.replace("_", " ")}</span>
               </>
             );
-            const cls = "grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-xl border border-border bg-card p-4 transition-colors hover:border-primary";
+            const cls = "grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-2xl border border-border bg-card shadow-card p-4 transition-colors hover:border-primary";
             return (
               <li key={r.id}>
                 {rt === "lab_report"

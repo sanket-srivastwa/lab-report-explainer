@@ -3,7 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { processReport } from "@/lib/process-report.functions";
 import { useState } from "react";
-import { ArrowLeft, FileUp, Loader2 } from "lucide-react";
+import { ArrowLeft, FileUp, Loader2, Lock } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { validatePdf } from "@/lib/upload-rules";
@@ -80,18 +80,23 @@ function UploadPage() {
 
   return (
     <div className="mx-auto max-w-xl space-y-6">
-      <Link to="/reports" className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
+      <Link to="/reports" className="inline-flex items-center gap-1 text-base text-muted-foreground hover:text-foreground">
         <ArrowLeft className="size-4" /> Back to reports
       </Link>
       <div>
         <h1 className="text-2xl font-semibold text-foreground">Upload a lab report</h1>
-        <p className="text-sm text-muted-foreground">PDF only, up to 10 MB. Your file is stored privately.</p>
+        <p className="text-base text-muted-foreground">PDF only, up to 10 MB.</p>
       </div>
+
+      <p className="flex items-center gap-2 rounded-2xl bg-accent px-4 py-3 text-base text-accent-foreground">
+        <Lock className="size-4 shrink-0" aria-hidden />
+        Your records are private and only visible to you
+      </p>
 
       <label className="flex cursor-pointer flex-col items-center gap-3 rounded-xl border-2 border-dashed border-border bg-card p-10 text-center transition-colors hover:border-primary">
         <FileUp className="size-10 text-primary" aria-hidden />
         <span className="font-medium text-foreground">{file ? file.name : "Choose a PDF file"}</span>
-        {file && <span className="text-sm text-muted-foreground">{(file.size / 1024 / 1024).toFixed(2)} MB</span>}
+        {file && <span className="text-base text-muted-foreground">{(file.size / 1024 / 1024).toFixed(2)} MB</span>}
         <input
           type="file"
           accept="application/pdf,.pdf"
@@ -104,23 +109,23 @@ function UploadPage() {
 
       <div className="grid gap-4 sm:grid-cols-2">
         <label className="space-y-1 sm:col-span-2">
-          <span className="text-sm font-medium text-foreground">Title <span className="font-normal text-muted-foreground">(optional)</span></span>
+          <span className="text-base font-medium text-foreground">Title <span className="font-normal text-muted-foreground">(optional)</span></span>
           <Input value={title} maxLength={120} disabled={busy} placeholder="e.g. Annual check-up" onChange={(e) => setTitle(e.target.value)} />
         </label>
         <label className="space-y-1">
-          <span className="text-sm font-medium text-foreground">Record type</span>
+          <span className="text-base font-medium text-foreground">Record type</span>
           <select value={recordType} disabled={busy} onChange={(e) => setRecordType(e.target.value as RecordType)}
-            className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm text-foreground">
+            className="h-9 w-full rounded-md border border-input bg-background px-3 text-base text-foreground">
             {RECORD_TYPES.map((t) => <option key={t} value={t}>{RECORD_TYPE_LABEL[t]}</option>)}
           </select>
         </label>
         <label className="space-y-1">
-          <span className="text-sm font-medium text-foreground">Report date <span className="font-normal text-muted-foreground">(optional)</span></span>
+          <span className="text-base font-medium text-foreground">Report date <span className="font-normal text-muted-foreground">(optional)</span></span>
           <Input type="date" value={reportDate} disabled={busy} max={new Date().toISOString().slice(0, 10)} onChange={(e) => setReportDate(e.target.value)} />
         </label>
       </div>
 
-      {error && <p role="alert" className="rounded-md bg-destructive/10 px-3 py-2 text-sm text-destructive">{error}</p>}
+      {error && <p role="alert" className="rounded-md bg-destructive/10 px-3 py-2 text-base text-destructive">{error}</p>}
 
       <Button className="w-full" disabled={!file || busy} onClick={handleUpload}>
         {busy ? <><Loader2 className="size-4 animate-spin" /> Uploading…</> : "Upload report"}

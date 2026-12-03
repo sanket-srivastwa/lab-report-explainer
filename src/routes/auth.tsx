@@ -1,7 +1,8 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useState, type FormEvent } from "react";
-import { FlaskConical, Loader2 } from "lucide-react";
+import { Loader2 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
+import { LogoMark } from "@/components/logo";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -54,11 +55,11 @@ function AuthPage() {
 
   return (
     <div className="flex min-h-[80vh] items-center justify-center px-4 py-10">
-      <div className="w-full max-w-sm rounded-2xl border border-border bg-card p-6 shadow-sm">
+      <div className="w-full max-w-sm rounded-2xl border border-border bg-card p-8 shadow-card">
         <div className="mb-6 text-center">
-          <FlaskConical className="mx-auto size-8 text-primary" aria-hidden />
+          <LogoMark className="mx-auto size-12" />
           <h1 className="mt-2 text-xl font-semibold text-foreground">AI Lab Report Explainer</h1>
-          <p className="text-sm text-muted-foreground">
+          <p className="text-base text-muted-foreground">
             {mode === "signin" ? "Sign in to see your reports" : "Create your account"}
           </p>
         </div>
@@ -73,14 +74,14 @@ function AuthPage() {
               autoComplete={mode === "signin" ? "current-password" : "new-password"}
               value={password} onChange={(e) => setPassword(e.target.value)} />
           </div>
-          {error && <p role="alert" className="rounded-md bg-destructive/10 px-3 py-2 text-sm text-destructive">{error}</p>}
-          {notice && <p role="status" className="rounded-md bg-accent px-3 py-2 text-sm text-accent-foreground">{notice}</p>}
+          {error && <p role="alert" className="rounded-md bg-destructive/10 px-3 py-2 text-base text-destructive">{error}</p>}
+          {notice && <p role="status" className="rounded-md bg-accent px-3 py-2 text-base text-accent-foreground">{notice}</p>}
           <Button type="submit" className="w-full" disabled={busy}>
             {busy && <Loader2 className="size-4 animate-spin" />}
             {mode === "signin" ? "Sign in" : "Create account"}
           </Button>
         </form>
-        <p className="mt-4 text-center text-sm text-muted-foreground">
+        <p className="mt-4 text-center text-base text-muted-foreground">
           {mode === "signin" ? "New here?" : "Already have an account?"}{" "}
           <button type="button" className="font-medium text-primary hover:underline"
             onClick={() => { setMode(mode === "signin" ? "signup" : "signin"); setError(null); setNotice(null); }}>

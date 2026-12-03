@@ -68,26 +68,26 @@ function TrendsPage() {
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-semibold text-foreground">Trends</h1>
-        <p className="text-sm text-muted-foreground">Choose a test to see its values over time. The shaded band is the reference range.</p>
+        <p className="text-base text-muted-foreground">Choose a test to see its values over time. The shaded band is the reference range.</p>
       </div>
 
       {tests.length === 0 ? (
         <div className="rounded-xl border border-dashed border-border bg-card p-10 text-center">
           <ChartIcon className="mx-auto size-10 text-muted-foreground" aria-hidden />
           <p className="mt-3 font-medium text-foreground">No results to chart yet</p>
-          <p className="text-sm text-muted-foreground">Values will appear here once your reports have been analysed.</p>
+          <p className="text-base text-muted-foreground">Values will appear here once your reports have been analysed.</p>
         </div>
       ) : (
         <>
           <label className="block max-w-sm space-y-1">
-            <span className="text-sm font-medium text-foreground">Test</span>
+            <span className="text-base font-medium text-foreground">Test</span>
             <select value={selected?.[0]} onChange={(e) => navigate({ to: ".", search: { test: e.target.value }, replace: true })}
-              className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm text-foreground">
+              className="h-9 w-full rounded-md border border-input bg-background px-3 text-base text-foreground">
               {tests.map(([k, g]) => <option key={k} value={k}>{g.name} ({g.points.length})</option>)}
             </select>
           </label>
 
-          <div className="rounded-xl border border-border bg-card p-4">
+          <div className="rounded-2xl border border-border bg-card shadow-card p-4">
             <div className="h-80 w-full">
               <ResponsiveContainer width="100%" height="100%">
                 <LineChart data={points} margin={{ top: 10, right: 16, bottom: 0, left: 0 }}>
@@ -102,7 +102,7 @@ function TrendsPage() {
                 </LineChart>
               </ResponsiveContainer>
             </div>
-            <p className="mt-3 text-sm text-muted-foreground">
+            <p className="mt-3 text-base text-muted-foreground">
               {points.length === 1 ? "Only one value so far. Upload more reports to see a trend." : `${points.length} values from ${fmt(points[0]!.date)} to ${fmt(last!.date)}.`}
               {(low != null || high != null) && ` Reference range: ${low ?? "—"} – ${high ?? "—"}${unit ? ` ${unit}` : ""}.`}
             </p>

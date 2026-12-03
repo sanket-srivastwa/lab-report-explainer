@@ -88,7 +88,7 @@ function ReportsPage() {
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h1 className="text-2xl font-semibold text-foreground">My reports</h1>
-          <p className="text-sm text-muted-foreground">Upload a lab report PDF to get each result explained in plain language.</p>
+          <p className="text-base text-muted-foreground">Upload a lab report PDF to get each result explained in plain language.</p>
         </div>
         <div className="flex flex-wrap gap-2">
           <Button variant="outline" onClick={() => demo.mutate()} disabled={demo.isPending}>
@@ -99,13 +99,13 @@ function ReportsPage() {
           </Button>
         </div>
       </div>
-      {demo.error && <p role="alert" className="rounded-md bg-destructive/10 px-3 py-2 text-sm text-destructive">{demo.error.message}</p>}
+      {demo.error && <p role="alert" className="rounded-md bg-destructive/10 px-3 py-2 text-base text-destructive">{demo.error.message}</p>}
 
       {reports.length === 0 ? (
         <div className="rounded-xl border border-dashed border-border bg-card p-10 text-center">
           <FileText className="mx-auto size-10 text-muted-foreground" aria-hidden />
           <p className="mt-3 font-medium text-foreground">No reports yet</p>
-          <p className="text-sm text-muted-foreground">Your uploaded reports will appear here.</p>
+          <p className="text-base text-muted-foreground">Your uploaded reports will appear here.</p>
         </div>
       ) : (
         <ul className="space-y-3">
@@ -113,10 +113,10 @@ function ReportsPage() {
             const status = r.status ?? "uploaded";
             return (
               <li key={r.id}>
-                <Link to="/reports/$reportId" params={{ reportId: r.id }} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-xl border border-border bg-card p-4 transition-colors hover:border-primary">
+                <Link to="/reports/$reportId" params={{ reportId: r.id }} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-2xl border border-border bg-card shadow-card p-4 transition-colors hover:border-primary">
                 <div className="min-w-0">
                   <p className="truncate font-medium text-foreground">{r.lab_name ?? "Lab report"}</p>
-                  <p className="text-sm text-muted-foreground">
+                  <p className="text-base text-muted-foreground">
                     Report date: {formatDate(r.report_date)} · Uploaded {formatDate(r.created_at, true)}
                   </p>
                 </div>

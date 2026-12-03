@@ -9,8 +9,9 @@ import { processReport } from "@/lib/process-report.functions";
 import type { Json } from "@/integrations/supabase/types";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { STATUS_ICON, STATUS_STYLE, StatusBadge } from "@/components/status-badge";
 import {
-  RESULT_STATUSES, STATUS_CHIP, STATUS_LABEL, countByStatus, normalizeStatus, type ResultStatus,
+  RESULT_STATUSES, STATUS_CHIP, countByStatus, normalizeStatus, type ResultStatus,
 } from "@/lib/result-status";
 
 type Filter = "all" | ResultStatus;
@@ -73,32 +74,13 @@ export const Route = createFileRoute("/_authenticated/reports_/$reportId")({
   ),
   errorComponent: DetailsError,
   notFoundComponent: () => (
-    <div className="rounded-xl border border-border bg-card p-6 text-center">
+    <div className="rounded-2xl border border-border bg-card shadow-card p-6 text-center">
       <p className="font-medium text-foreground">Report not found</p>
-      <Link to="/reports" className="mt-2 inline-block text-sm text-primary hover:underline">Back to reports</Link>
+      <Link to="/reports" className="mt-2 inline-block text-base text-primary hover:underline">Back to reports</Link>
     </div>
   ),
   component: DetailsPage,
 });
-
-const BADGE: Record<ResultStatus, string> = {
-  green: "bg-status-green-bg text-status-green-fg border-status-green-fg/30",
-  yellow: "bg-status-yellow-bg text-status-yellow-fg border-status-yellow-fg/30",
-  red: "bg-status-red-bg text-status-red-fg border-status-red-fg/30",
-  needs_review: "bg-muted text-muted-foreground border-border",
-};
-const DOT: Record<ResultStatus, string> = {
-  green: "bg-status-green-fg", yellow: "bg-status-yellow-fg", red: "bg-status-red-fg", needs_review: "bg-muted-foreground",
-};
-
-function StatusBadge({ status }: { status: ResultStatus }) {
-  return (
-    <span className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border px-2.5 py-0.5 text-xs font-medium ${BADGE[status]}`}>
-      <span className={`size-2 rounded-full ${DOT[status]}`} aria-hidden />
-      {STATUS_LABEL[status]}
-    </span>
-  );
-}
 
 const SECTIONS: { key: string; label: string }[] = [
   { key: "what_it_measures", label: "What it measures" },
@@ -124,11 +106,11 @@ function Explanation({ explanation }: { explanation: Json | null }) {
   const parts = obj
     ? SECTIONS.map((s) => ({ ...s, node: renderValue(obj[s.key]) })).filter((s) => s.node)
     : [];
-  if (parts.length === 0) return <p className="text-sm text-muted-foreground">Explanation not available</p>;
+  if (parts.length === 0) return <p className="text-base text-muted-foreground">Explanation not available</p>;
   return (
     <div className="grid gap-4 sm:grid-cols-2">
       {parts.map((s) => (
-        <div key={s.key} className="text-sm text-foreground">
+        <div key={s.key} className="text-base text-foreground">
           <h4 className="mb-1 font-semibold text-foreground">{s.label}</h4>
           {s.node}
         </div>
@@ -150,7 +132,7 @@ function TrendCell({ trend, unit }: { trend: Trend; unit: string | null }) {
   const label = TREND_LABEL[trend.kind].replace(/^[↓↑→]\s*/, "");
   const prev = previousText(trend, unit);
   return (
-    <span className="inline-flex items-center gap-1.5 whitespace-nowrap text-sm text-foreground" title={prev ?? undefined}>
+    <span className="inline-flex items-center gap-1.5 whitespace-nowrap text-base text-foreground" title={prev ?? undefined}>
       <Icon className={`size-4 shrink-0 ${color}`} aria-hidden />
       {label}
     </span>
@@ -160,14 +142,14 @@ function TrendCell({ trend, unit }: { trend: Trend; unit: string | null }) {
 function SummarySection({ summary }: { summary: Json | null }) {
   const { paragraphs, points } = summaryToText(summary);
   return (
-    <section aria-labelledby="compare-heading" className="rounded-xl border border-border bg-card p-4">
+    <section aria-labelledby="compare-heading" className="rounded-2xl border border-border bg-card shadow-card p-4">
       <h2 id="compare-heading" className="flex items-center gap-2 font-semibold text-foreground">
         <GitCompareArrows className="size-5 text-primary" aria-hidden /> Compared with your earlier reports
       </h2>
       {paragraphs.length === 0 && points.length === 0 ? (
-        <p className="mt-2 text-sm text-muted-foreground">No comparison yet. It appears once you have earlier reports to compare with.</p>
+        <p className="mt-2 text-base text-muted-foreground">No comparison yet. It appears once you have earlier reports to compare with.</p>
       ) : (
-        <div className="mt-2 space-y-2 text-sm text-foreground">
+        <div className="mt-2 space-y-2 text-base text-foreground">
           {paragraphs.map((p, i) => <p key={i}>{p}</p>)}
           {points.length > 0 && <ul className="list-disc space-y-1 pl-5">{points.map((p, i) => <li key={i}>{p}</li>)}</ul>}
         </div>
@@ -181,6 +163,16 @@ function formatRange(low: number | null, high: number | null) {
   if (low == null) return `≤ ${high}`;
   if (high == null) return `≥ ${low}`;
   return `${low} – ${high}`;
+}
+
+function SourceSnippet({ raw }: { raw: string | null }) {
+  if (!raw) return null;
+  return (
+    <p className="flex flex-wrap items-baseline gap-x-2 rounded-lg border-l-4 border-primary/40 bg-card px-3 py-2 text-base text-muted-foreground">
+      <span className="font-medium text-foreground">Read from your report:</span>
+      <q className="font-mono text-foreground">{raw}</q>
+    </p>
+  );
 }
 
 function DetailsPage() {
@@ -220,14 +212,14 @@ function DetailsPage() {
 
   return (
     <div className="space-y-6">
-      <Link to="/reports" className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
+      <Link to="/reports" className="inline-flex items-center gap-1 text-base text-muted-foreground hover:text-foreground">
         <ArrowLeft className="size-4" /> Back to reports
       </Link>
 
       <div>
-        <h1 className="text-2xl font-semibold text-foreground">{report.title || report.lab_name || "Lab report"}</h1>
-        {report.title && report.lab_name && <p className="text-sm text-muted-foreground">{report.lab_name}</p>}
-        <p className="text-sm text-muted-foreground">
+        <h1 className="text-3xl font-semibold tracking-tight text-foreground">{report.title || report.lab_name || "Lab report"}</h1>
+        {report.title && report.lab_name && <p className="text-base text-muted-foreground">{report.lab_name}</p>}
+        <p className="text-base text-muted-foreground">
           Report date: {report.report_date ? new Date(report.report_date).toLocaleDateString(undefined, { dateStyle: "medium" }) : "—"}
         </p>
       </div>
@@ -235,12 +227,15 @@ function DetailsPage() {
       <SummarySection summary={report.summary} />
 
       <div className="flex flex-wrap gap-2">
-        {RESULT_STATUSES.map((s) => (
-          <span key={s} className={`inline-flex items-center gap-2 rounded-full border px-3 py-1 text-sm font-medium ${BADGE[s]}`}>
-            <span className={`size-2 rounded-full ${DOT[s]}`} aria-hidden />
-            {STATUS_CHIP[s]}: {counts[s]}
-          </span>
-        ))}
+        {RESULT_STATUSES.map((s) => {
+          const Icon = STATUS_ICON[s];
+          return (
+            <span key={s} className={`inline-flex items-center gap-2 rounded-full border px-3.5 py-1.5 text-base font-medium ${STATUS_STYLE[s]}`}>
+              <Icon className="size-4 shrink-0" aria-hidden />
+              {STATUS_CHIP[s]}: <span className="font-semibold tabular-nums">{counts[s]}</span>
+            </span>
+          );
+        })}
       </div>
 
       {processing && (
@@ -248,7 +243,7 @@ function DetailsPage() {
           <Loader2 className="size-5 shrink-0 animate-spin" aria-hidden />
           <div>
             <p className="font-medium">Analysing your report…</p>
-            <p className="text-sm">This usually takes a minute. This page updates automatically.</p>
+            <p className="text-base">This usually takes a minute. This page updates automatically.</p>
           </div>
         </div>
       )}
@@ -259,7 +254,7 @@ function DetailsPage() {
             <AlertTriangle className="mt-0.5 size-5 shrink-0 text-destructive" aria-hidden />
             <div>
               <p className="font-medium text-foreground">We couldn't read this report</p>
-              <p className="text-sm text-muted-foreground">Something went wrong while analysing it. You can try again.</p>
+              <p className="text-base text-muted-foreground">Something went wrong while analysing it. You can try again.</p>
             </div>
           </div>
           <Button variant="outline" onClick={retry} disabled={retrying}>
@@ -283,14 +278,46 @@ function DetailsPage() {
       </div>
 
       {visible.length === 0 ? (
-        <div className="rounded-xl border border-dashed border-border bg-card p-8 text-center text-sm text-muted-foreground">
+        <div className="rounded-xl border border-dashed border-border bg-card p-8 text-center text-base text-muted-foreground">
           {results.length === 0
             ? processing ? "Results will appear here once analysis finishes." : "No results for this report yet."
             : "No results match this filter."}
         </div>
       ) : (
-        <div className="overflow-x-auto rounded-xl border border-border bg-card">
-          <table className="w-full text-left text-sm">
+        <>
+        <ul className="space-y-3 md:hidden">
+          {visible.map((r) => {
+            const isOpen = open === r.id;
+            const trend = parseTrend(r.trend);
+            const prev = previousText(trend, r.unit);
+            const value = r.value_raw ?? (r.value_numeric != null ? String(r.value_numeric) : "—");
+            return (
+              <li key={r.id} className="rounded-2xl border border-border bg-card shadow-card">
+                <button type="button" className="w-full space-y-3 p-4 text-left" aria-expanded={isOpen} onClick={() => setOpen(isOpen ? null : r.id)}>
+                  <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-2">
+                    <span className="min-w-0 font-medium text-foreground">{r.test_name ?? "Unnamed test"}</span>
+                    <ChevronDown className={`mt-1 size-5 shrink-0 text-muted-foreground transition-transform ${isOpen ? "rotate-180" : ""}`} aria-hidden />
+                  </div>
+                  <p className="text-foreground"><span className="text-2xl font-semibold tabular-nums">{value}</span>{r.unit && <span className="text-muted-foreground"> {r.unit}</span>}</p>
+                  <p className="text-base text-muted-foreground">Range: {formatRange(r.ref_low, r.ref_high)}{r.unit && (r.ref_low != null || r.ref_high != null) ? ` ${r.unit}` : ""}</p>
+                  <div className="flex flex-wrap items-center gap-3">
+                    <StatusBadge status={normalizeStatus(r.status)} />
+                    <TrendCell trend={trend} unit={r.unit} />
+                  </div>
+                </button>
+                {isOpen && (
+                  <div className="space-y-3 border-t border-border bg-muted/40 p-4">
+                    <SourceSnippet raw={r.value_raw} />
+                    {prev && <p className="text-base text-muted-foreground">{prev}</p>}
+                    <Explanation explanation={r.explanation} />
+                  </div>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+        <div className="hidden overflow-x-auto rounded-2xl border border-border bg-card shadow-card md:block">
+          <table className="w-full text-left text-base">
             <thead className="border-b border-border bg-muted text-muted-foreground">
               <tr>
                 <th className="px-4 py-3 font-medium">Test</th>
@@ -317,7 +344,7 @@ function DetailsPage() {
                       aria-expanded={isOpen}
                     >
                       <td className="px-4 py-3 font-medium text-foreground">{r.test_name ?? "Unnamed test"}</td>
-                      <td className="whitespace-nowrap px-4 py-3 text-foreground">{value}{r.unit ? ` ${r.unit}` : ""}</td>
+                      <td className="whitespace-nowrap px-4 py-3 text-foreground"><span className="text-lg font-semibold tabular-nums">{value}</span>{r.unit ? <span className="text-muted-foreground"> {r.unit}</span> : ""}</td>
                       <td className="whitespace-nowrap px-4 py-3 text-muted-foreground">{formatRange(r.ref_low, r.ref_high)}{r.unit && (r.ref_low != null || r.ref_high != null) ? ` ${r.unit}` : ""}</td>
                       <td className="px-4 py-3"><StatusBadge status={normalizeStatus(r.status)} /></td>
                       <td className="px-4 py-3"><TrendCell trend={trend} unit={r.unit} /></td>
@@ -326,7 +353,8 @@ function DetailsPage() {
                     {isOpen && (
                       <tr className="border-b border-border bg-muted/30 last:border-0">
                         <td colSpan={6} className="space-y-3 px-4 py-4">
-                          {prev && <p className="text-sm text-muted-foreground">{prev}</p>}
+                          <SourceSnippet raw={r.value_raw} />
+                          {prev && <p className="text-base text-muted-foreground">{prev}</p>}
                           <Explanation explanation={r.explanation} />
                         </td>
                       </tr>
@@ -337,6 +365,7 @@ function DetailsPage() {
             </tbody>
           </table>
         </div>
+        </>
       )}
     </div>
   );

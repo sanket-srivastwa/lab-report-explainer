@@ -37,3 +37,5 @@ use the editor.
 - src/start.ts registers attachSupabaseAuth so requireSupabaseAuth server functions receive the user's bearer token.
 - The demo report is inserted from the browser via RLS using src/lib/demo-report.ts. Why: no privileges beyond the user's own rows are needed.
 - Trend and summary JSON are read only through src/lib/records.ts (parseTrend, summaryToText), which tolerates several shapes. Why: n8n's output format isn't fixed yet.
+- Result status visuals come from src/components/status-badge.tsx (colour + icon + text label together). Why: colour must never be the only signal.
+- Results show as cards below md and as a table from md up in Report Details. Why: tables are unreadable on phones.

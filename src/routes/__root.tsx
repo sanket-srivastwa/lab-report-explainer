@@ -14,6 +14,7 @@ import appCss from "../styles.css?url";
 import { reportLovableError } from "../lib/lovable-error-reporting";
 import { DisclaimerBanner } from "@/components/disclaimer-banner";
 import { supabase } from "@/integrations/supabase/client";
+import { ShieldCheck } from "lucide-react";
 
 function NotFoundComponent() {
   return (
@@ -97,7 +98,10 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
         rel: "stylesheet",
         href: appCss,
       },
-      { rel: "icon", href: "/favicon.ico", type: "image/x-icon" },
+      { rel: "icon", href: "/favicon.svg", type: "image/svg+xml" },
+      { rel: "preconnect", href: "https://fonts.googleapis.com" },
+      { rel: "preconnect", href: "https://fonts.gstatic.com", crossOrigin: "anonymous" },
+      { rel: "stylesheet", href: "https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" },
     ],
   }),
   shellComponent: RootShell,
@@ -138,6 +142,12 @@ function RootComponent() {
       {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
       <DisclaimerBanner />
       <Outlet />
+      <footer className="mt-12 border-t border-border bg-card">
+        <div className="mx-auto flex max-w-4xl items-center gap-2 px-4 py-6 text-base text-muted-foreground">
+          <ShieldCheck className="size-4 shrink-0 text-primary" aria-hidden />
+          <p>Educational support, not medical diagnosis or treatment.</p>
+        </div>
+      </footer>
     </QueryClientProvider>
   );
 }
