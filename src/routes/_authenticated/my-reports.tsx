@@ -1,7 +1,7 @@
-import { createFileRoute, Link, useRouter, type ErrorComponentProps } from "@tanstack/react-router";
+import { createFileRoute, useRouter, type ErrorComponentProps } from "@tanstack/react-router";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { Suspense } from "react";
-import { ArrowLeft } from "lucide-react";
+
 import { Button } from "@/components/ui/button";
 import { ReportsLoading } from "@/components/reports-loading";
 import { reportsQuery } from "@/lib/reports-query";
@@ -43,7 +43,7 @@ function ReportsPage() {
   const { data: reports } = useSuspenseQuery({ ...reportsQuery, refetchInterval: q => q.state.data?.some(r => r.status === "processing") ? 3000 : false });
   const processing = reports.some(r => r.status === "processing");
   const { data: rows } = useSuspenseQuery({ ...trendsQuery, refetchInterval: processing ? 3000 : false });
-  return <div className="space-y-6"><Link to="/trends" className="inline-flex items-center gap-1 text-base text-muted-foreground hover:text-foreground"><ArrowLeft className="size-4" aria-hidden />Back to Trends</Link><ReportsOverview reports={reports} rows={rows} {...(search.report ? { requested: search.report } : {})} onSelect={report => { void navigate({ to: ".", search: report ? { report } : {}, replace: true }); }} renderDetails={id => <Suspense fallback={<ReportsLoading />}><ReportDetails key={id} reportId={id} inline {...(search.filter ? { filterValue: search.filter } : {})} onFilterChange={filter => { void navigate({ to: ".", search: { report: id, ...(filter !== "all" ? { filter } : {}) }, replace: true }); }} /></Suspense>} /></div>;
+  return <div className="space-y-6"><ReportsOverview reports={reports} rows={rows} {...(search.report ? { requested: search.report } : {})} onSelect={report => { void navigate({ to: ".", search: report ? { report } : {}, replace: true }); }} renderDetails={id => <Suspense fallback={<ReportsLoading />}><ReportDetails key={id} reportId={id} inline {...(search.filter ? { filterValue: search.filter } : {})} onFilterChange={filter => { void navigate({ to: ".", search: { report: id, ...(filter !== "all" ? { filter } : {}) }, replace: true }); }} /></Suspense>} /></div>;
 }
 
 function ReportsError({ error, reset }: ErrorComponentProps) {
