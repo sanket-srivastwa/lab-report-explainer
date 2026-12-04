@@ -30,7 +30,7 @@ export const processReport = createServerFn({ method: "POST" })
       if (new TextDecoder().decode(bytes.slice(0, 5)) !== "%PDF-") throw new Error("Invalid PDF");
       let binary = "";
       for (let i = 0; i < bytes.length; i += 8192) binary += String.fromCharCode(...bytes.subarray(i, i + 8192));
-      const { data: aliases, error: aliasError } = await supabase.from("test_aliases").select("alias, test_key, canonical_name").order("alias").limit(1000);
+      const { data: aliases, error: aliasError } = await (await import("@/integrations/supabase/client.server")).supabaseAdmin.from("test_aliases").select("alias, test_key, canonical_name").order("alias").limit(1000);
       if (aliasError) throw aliasError;
       let text = "";
       let completed = false;
