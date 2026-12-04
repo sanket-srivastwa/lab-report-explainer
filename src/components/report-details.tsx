@@ -112,7 +112,7 @@ export function ReportDetails({ reportId, filterValue, onFilterChange, inline = 
 
   return (
     <div className="space-y-6">
-      {!inline && <Link to="/reports" className="inline-flex items-center gap-1 text-base text-muted-foreground hover:text-foreground">
+      {!inline && <Link to="/my-reports" className="inline-flex items-center gap-1 text-base text-muted-foreground hover:text-foreground">
         <ArrowLeft className="size-4" /> Back to reports
       </Link>}
 

@@ -20,7 +20,7 @@ export function ProfileForm({
   return (
     <div className="mx-auto max-w-xl space-y-6">
       <Button asChild variant="link" className="px-0 text-base">
-        <Link to="/reports">
+        <Link to="/my-reports">
           <ArrowLeft aria-hidden />
           Back to reports
         </Link>

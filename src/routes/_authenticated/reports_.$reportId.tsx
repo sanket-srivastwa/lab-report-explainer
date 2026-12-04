@@ -35,7 +35,7 @@ export const Route = createFileRoute("/_authenticated/reports_/$reportId")({
   notFoundComponent: () => (
     <div className="rounded-2xl border border-border bg-card shadow-card p-6 text-center">
       <p className="font-medium text-foreground">Report not found</p>
-      <Link to="/reports" className="mt-2 inline-block text-base text-primary hover:underline">Back to reports</Link>
+      <Link to="/my-reports" className="mt-2 inline-block text-base text-primary hover:underline">Back to reports</Link>
     </div>
   ),
   component: DetailsPage,

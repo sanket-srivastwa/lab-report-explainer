@@ -12,7 +12,7 @@ import { useEffect, type ReactNode } from "react";
 
 import appCss from "../styles.css?url";
 import { reportLovableError } from "../lib/lovable-error-reporting";
-import { DisclaimerBanner } from "@/components/disclaimer-banner";
+import { ShieldCheck } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 
 function NotFoundComponent() {
@@ -139,8 +139,13 @@ function RootComponent() {
   return (
     <QueryClientProvider client={queryClient}>
       {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
-      <DisclaimerBanner />
       <Outlet />
+      <footer className="border-t border-border bg-card">
+        <div className="mx-auto flex max-w-4xl items-start gap-2 px-4 py-6 text-base text-muted-foreground">
+          <ShieldCheck className="mt-0.5 size-5 shrink-0 text-primary" aria-hidden />
+          <p>Educational support, not medical diagnosis or treatment. Always discuss results with a doctor.</p>
+        </div>
+      </footer>
     </QueryClientProvider>
   );
 }

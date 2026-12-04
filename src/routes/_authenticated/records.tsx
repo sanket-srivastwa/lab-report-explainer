@@ -15,6 +15,6 @@ export const Route = createFileRoute("/_authenticated/records")({
     ],
   }),
   beforeLoad: () => {
-    throw redirect({ to: "/reports", replace: true });
+    throw redirect({ to: "/my-reports", replace: true });
   },
 });

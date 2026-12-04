@@ -11,6 +11,6 @@ export const Route = createFileRoute("/")({
     { name: "twitter:card", content: "summary" },
   ] }),
   beforeLoad: () => {
-    throw redirect({ to: "/reports" });
+    throw redirect({ to: "/trends" });
   },
 });

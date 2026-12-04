@@ -30,14 +30,14 @@ function AppLayout() {
     <div className="min-h-[70vh]">
       <header className="border-b border-border bg-card">
         <div className="mx-auto grid max-w-4xl grid-cols-[minmax(0,1fr)_auto] items-center gap-3 px-4 py-3">
-          <Link to="/reports" className="flex min-w-0 items-center gap-2.5 text-lg font-semibold tracking-tight text-foreground">
+          <Link to="/trends" className="flex min-w-0 items-center gap-2.5 text-lg font-semibold tracking-tight text-foreground">
             <LogoMark className="size-8" />
             <span className="truncate">AI Lab Report Explainer</span>
           </Link>
           <AccountMenu user={user} onLogout={handleSignOut} />
         </div>
         <nav aria-label="Main" className="mx-auto flex max-w-4xl gap-1 overflow-x-auto px-4 pb-2 text-base">
-          {([["/reports", "Reports"], ["/trends", "Trends"]] as const).map(([to, label]) => (
+          {([["/trends", "Trends"]] as const).map(([to, label]) => (
             <Link key={to} to={to} className="rounded-full px-4 py-2 font-medium text-muted-foreground hover:bg-muted hover:text-foreground"
               activeProps={{ className: "bg-accent text-accent-foreground" }}>{label}</Link>
           ))}

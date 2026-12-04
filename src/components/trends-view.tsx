@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { LineChart, ChevronRight } from "lucide-react";
+import { Link } from "@tanstack/react-router";
+import { LineChart, ChevronRight, Upload } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   Select,
@@ -49,11 +50,12 @@ export function TrendsView({
   return (
     <div className="min-w-0 space-y-8">
       <h1 className="text-2xl font-semibold text-foreground">Trends</h1>
-      <div className="flex flex-wrap items-end gap-x-8 gap-y-4 border-b border-border pb-6">
-        <div className="w-full space-y-2 sm:w-80">
-          <label htmlFor="trend-parameter" className="font-medium">
-            Parameter
-          </label>
+      <div className="space-y-3 border-b border-border pb-6">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:gap-4">
+          <div className="w-full space-y-2 sm:w-80">
+            <label htmlFor="trend-parameter" className="font-medium">
+              Parameter
+            </label>
           <Select
             value={selected?.key ?? "all"}
             onValueChange={(key) => onSelect(key === "all" ? "" : key)}
@@ -72,17 +74,9 @@ export function TrendsView({
               ))}
             </SelectContent>
           </Select>
-        </div>
-        {view === "table" && (
-          <div className="flex h-11 items-center gap-3">
-            <Switch id="group-panels" checked={grouped} onCheckedChange={setGrouped} />
-            <label htmlFor="group-panels" className="font-medium">
-              Group by panel
-            </label>
           </div>
-        )}
         <div
-          className="inline-flex max-w-full flex-wrap gap-1 rounded-lg border border-border bg-card p-1"
+          className="grid w-full grid-cols-3 gap-1 sm:inline-flex sm:w-auto rounded-lg border border-border bg-card p-1"
           role="group"
           aria-label="View"
         >
@@ -92,11 +86,21 @@ export function TrendsView({
               variant={view === v ? "default" : "ghost"}
               aria-pressed={view === v}
               onClick={() => setView(v)}
-              className="px-4 text-base font-medium"
+              className="h-9 px-3 text-base font-medium sm:px-4"
             >
               {v === "charts" ? "Charts" : v === "table" ? "Table" : "Parameter Trends"}
             </Button>
           ))}
+        </div>
+        </div>
+        <div
+          className={`flex h-11 items-center gap-3 ${view === "table" ? "" : "invisible"}`}
+          aria-hidden={view !== "table"}
+        >
+          <Switch id="group-panels" checked={grouped} onCheckedChange={setGrouped} tabIndex={view === "table" ? 0 : -1} />
+          <label htmlFor="group-panels" className="font-medium">
+            Group by panel
+          </label>
         </div>
       </div>
       {allParameters.length > 0 && (
@@ -145,10 +149,16 @@ export function TrendsView({
       {!allParameters.length ? (
         <div className="py-14 text-center">
           <LineChart className="mx-auto size-10 text-muted-foreground" aria-hidden />
-          <p className="mt-4 font-medium">No results to chart yet</p>
+          <p className="mt-4 font-medium">No reports yet</p>
           <p className="mt-2 text-muted-foreground">
-            Your results will appear after a report is analysed.
+            Upload a lab report and your results will appear here after it is analysed.
           </p>
+          <Button asChild size="lg" className="mt-6">
+            <Link to="/upload">
+              <Upload aria-hidden />
+              Upload report
+            </Link>
+          </Button>
         </div>
       ) : !parameters.length ? (
         <div className="space-y-4 py-10 text-center">

@@ -85,7 +85,7 @@ function UploadPage() {
 
   return (
     <div className="mx-auto max-w-xl space-y-6">
-      <Link to="/reports" className="inline-flex items-center gap-1 text-base text-muted-foreground hover:text-foreground">
+      <Link to="/my-reports" className="inline-flex items-center gap-1 text-base text-muted-foreground hover:text-foreground">
         <ArrowLeft className="size-4" /> Back to reports
       </Link>
       <div>
