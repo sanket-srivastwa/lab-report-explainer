@@ -1,4 +1,6 @@
 # Requested work
+- [x] Rebuild My reports as a shared trend overview with selectable inline report details.
+- [x] Verify default overview, latest-report cards, panel collapse, report selection and single-report state.
 - [x] Rebuild Trends with all-parameter status grid, panel toggle, compact charts and selectable detailed chart/table.
 - [x] Verify range placement, date labels, different-unit handling and single-report states without changing analysis or data.
 - [x] Redesign Report Details comparison cards and six-item closer-look list.
@@ -14,3 +16,5 @@ Verification: all 16 tests and direct sample-PDF AI extraction passed. App opens
 Redesign verification: all 22 tests pass; isolated desktop/phone checks confirm six-item shortlist, collapsible panels, expanded explanations, and no phone overflow. Real signed-in Report Details remains unverified because the connected Supabase project cannot supply a preview session.
 
 Trends verification: all 30 tests passed and build OK. Isolated desktop/phone checks confirm all-parameter default, grouping toggle, chart-to-dropdown selection, complete reference bands, disconnected mixed-unit points, one-report state, and no page overflow or console errors. Real signed-in Trends remains unverified because user-managed Supabase cannot supply a preview session; database and analysis files are unchanged.
+
+Reports overview verification: 35 tests pass. Isolated desktop/phone walkthrough confirms newest-first dropdown, default overview, collapsed panels with latest out-of-range tests visible, opening real shared inline details and explanations, returning to overview, and single-report auto-selection. Trends regression walkthrough also passes; no page overflow or console errors. Signed-in report reads remain unverified because user-managed Supabase cannot supply a preview session. Data reads are reused; analysis, tables and policies are unchanged.

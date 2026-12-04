@@ -40,3 +40,4 @@ use the editor.
 - Results show as cards below md and as a table from md up in Report Details. Why: tables are unreadable on phones.
 - Report Details display grouping, shortlist, and history formatting live in report-presentation.ts; they never change persisted statuses or comparisons. Why: presentation can evolve independently of extraction.
 - Trends uses trends-presentation.ts for display grouping and chart domains; persisted statuses/trends remain authoritative and mixed units are never connected. Why: chart presentation must not alter analysis or imply invalid comparisons.
+- Reports and Trends share TrendsStatusGrid and trends-query; standalone and inline details share ReportDetails and report-queries. Why: both views must preserve identical data reads, filtering, explanations and retry behavior.

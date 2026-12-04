@@ -28,20 +28,32 @@ export function TrendCell({ trend, unit, compact = false }: { trend: Trend; unit
 }
 
 export function ComparisonOverview({ results, onShowAll }: { results: DisplayResult[]; onShowAll: () => void }) {
-  const counts = trendCounts(results);
-  const shortlist = closerLook(results);
-  const total = results.filter(outsideRange).length;
   return <section aria-labelledby="compare-heading" className="space-y-5">
     <h2 id="compare-heading" className="flex items-center gap-2 text-xl font-semibold text-foreground"><GitCompareArrows className="size-5 text-primary" aria-hidden />Compared with your earlier reports</h2>
+    <ComparisonCards results={results} />
+    <CloserLookCard results={results} onShowAll={onShowAll} />
+  </section>;
+}
+
+export function ComparisonCards({ results, overview = false }: { results: DisplayResult[]; overview?: boolean }) {
+  const counts = trendCounts(results);
+  return (
     <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
       {KINDS.map(kind => {
         const Icon = TREND_ICONS[kind];
         return <div key={kind} className="rounded-xl border border-border bg-card p-4 shadow-card">
           <div className="mb-2 flex items-center justify-between gap-2"><span className="text-3xl font-semibold tabular-nums text-foreground">{counts[kind]}</span><Icon className={`size-5 ${TREND_COLORS[kind]}`} aria-hidden /></div>
-          <p className="text-base leading-snug text-muted-foreground">{COUNT_LABELS[kind]}</p>
+          <p className="text-base leading-snug text-muted-foreground">{overview && kind === "none" ? "Not comparable" : COUNT_LABELS[kind]}</p>
         </div>;
       })}
     </div>
+  );
+}
+
+export function CloserLookCard({ results, onShowAll }: { results: DisplayResult[]; onShowAll: () => void }) {
+  const shortlist = closerLook(results);
+  const total = results.filter(outsideRange).length;
+  return (
     <div className="overflow-hidden rounded-xl border border-border bg-card shadow-card">
       <div className="flex flex-wrap items-center justify-between gap-2 px-5 py-4">
         <h3 className="flex items-center gap-2 text-lg font-semibold text-foreground"><ScanLine className="size-5 text-primary" aria-hidden />Worth a closer look <span className="font-normal text-muted-foreground">({total})</span></h3>
@@ -54,7 +66,7 @@ export function ComparisonOverview({ results, onShowAll }: { results: DisplayRes
         </li>)}
       </ul>}
     </div>
-  </section>;
+  );
 }
 
 function Sparkline({ result, history }: { result: DisplayResult; history: HistoryRow[] }) {
