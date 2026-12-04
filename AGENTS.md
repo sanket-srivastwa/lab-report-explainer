@@ -31,7 +31,7 @@ use the editor.
 
 ## Project rules
 - Data access uses the browser Supabase client directly; RLS on reports/results/storage enforces per-user access. Why: no server-side privileges needed yet.
-- Signed-in pages live under src/routes/_authenticated/ (ssr: false gate); / and sign-in go to /trends; the header shows Reports and Trends tabs (src/lib/nav.ts), with the reports snapshot at /my-reports and /reports redirecting there. Why: session is in browser storage.
+- Signed-in pages live under src/routes/_authenticated/ (ssr: false gate); / and sign-in go to /my-reports; the header shows Reports and Trends tabs (src/lib/nav.ts), with the reports snapshot at /my-reports and /reports redirecting there. Why: session is in browser storage.
 - The disclaimer footer renders once in __root.tsx so every page shows it (no top banner).
 - Report processing uses authenticated processReport and the AI Gateway to extract private PDFs; deterministic helpers classify reference ranges and date/unit-matched history. Why: extracted data needs validation and model guesses must not decide comparisons.
 - src/start.ts registers attachSupabaseAuth so requireSupabaseAuth server functions receive the user's bearer token.

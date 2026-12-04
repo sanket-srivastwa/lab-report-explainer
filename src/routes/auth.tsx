@@ -39,7 +39,7 @@ function AuthPage() {
       const { error } = await supabase.auth.signInWithPassword({ email, password });
       setBusy(false);
       if (error) return setError(error.message);
-      navigate({ to: "/trends", replace: true });
+      navigate({ to: "/my-reports", replace: true });
     } else {
       const { data, error } = await supabase.auth.signUp({
         email,
@@ -48,7 +48,7 @@ function AuthPage() {
       });
       setBusy(false);
       if (error) return setError(error.message);
-      if (data.session) navigate({ to: "/trends", replace: true });
+      if (data.session) navigate({ to: "/my-reports", replace: true });
       else setNotice("Check your email to confirm your account, then sign in.");
     }
   }
