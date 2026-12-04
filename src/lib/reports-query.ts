@@ -6,7 +6,7 @@ export const reportsQuery = queryOptions({
   queryFn: async () => {
     const { data, error } = await supabase
       .from("reports")
-      .select("id, lab_name, report_date, created_at, status")
+      .select("id, title, record_type, lab_name, report_date, created_at, status")
       .order("created_at", { ascending: false });
     if (error) throw new Error("Could not load your reports.");
     return data;

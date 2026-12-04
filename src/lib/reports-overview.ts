@@ -1,7 +1,7 @@
 import { outsideRange } from "@/lib/report-presentation";
 import type { Parameter } from "@/lib/trends-presentation";
 
-export type ReportEntry = { id: string; lab_name: string | null; report_date: string | null; created_at: string | null; status: string | null };
+export type ReportEntry = { id: string; lab_name: string | null; report_date: string | null; created_at: string | null; status: string | null; title?: string | null; record_type?: string | null };
 export const reportDate = (report: ReportEntry) => report.report_date ?? report.created_at?.slice(0, 10) ?? null;
 export function newestReports(reports: ReportEntry[]) {
   return [...reports].sort((a, b) => (reportDate(b) ?? "").localeCompare(reportDate(a) ?? "") || (b.created_at ?? "").localeCompare(a.created_at ?? "") || b.id.localeCompare(a.id));

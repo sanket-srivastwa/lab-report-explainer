@@ -14,7 +14,6 @@ import appCss from "../styles.css?url";
 import { reportLovableError } from "../lib/lovable-error-reporting";
 import { DisclaimerBanner } from "@/components/disclaimer-banner";
 import { supabase } from "@/integrations/supabase/client";
-import { ShieldCheck } from "lucide-react";
 
 function NotFoundComponent() {
   return (
@@ -142,12 +141,6 @@ function RootComponent() {
       {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
       <DisclaimerBanner />
       <Outlet />
-      <footer className="mt-12 border-t border-border bg-card">
-        <div className="mx-auto flex max-w-4xl items-center gap-2 px-4 py-6 text-base text-muted-foreground">
-          <ShieldCheck className="size-4 shrink-0 text-primary" aria-hidden />
-          <p>Educational support, not medical diagnosis or treatment.</p>
-        </div>
-      </footer>
     </QueryClientProvider>
   );
 }

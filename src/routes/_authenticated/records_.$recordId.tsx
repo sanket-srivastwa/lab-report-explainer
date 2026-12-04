@@ -44,7 +44,7 @@ export const Route = createFileRoute("/_authenticated/records_/$recordId")({
   notFoundComponent: () => (
     <div className="rounded-2xl border border-border bg-card shadow-card p-6 text-center">
       <p className="font-medium text-foreground">Record not found</p>
-      <Link to="/records" className="mt-2 inline-block text-base text-primary hover:underline">Back to my records</Link>
+      <Link to="/reports" className="mt-2 inline-block text-base text-primary hover:underline">Back to reports</Link>
     </div>
   ),
   component: RecordPage,
@@ -56,8 +56,8 @@ function RecordPage() {
   const rt = normalizeRecordType(r.record_type);
   return (
     <div className="space-y-6">
-      <Link to="/records" className="inline-flex items-center gap-1 text-base text-muted-foreground hover:text-foreground">
-        <ArrowLeft className="size-4" /> Back to my records
+      <Link to="/reports" className="inline-flex items-center gap-1 text-base text-muted-foreground hover:text-foreground">
+        <ArrowLeft className="size-4" /> Back to reports
       </Link>
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="min-w-0">

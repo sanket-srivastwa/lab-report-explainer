@@ -7,7 +7,7 @@ import { TrendCell } from "@/components/report-details-presentation";
 import { buildParameters, fullDate, type TrendRow } from "@/lib/trends-presentation";
 import { closerLook, formatRange, trendCounts, type DisplayResult } from "@/lib/report-presentation";
 import { countByStatus, normalizeStatus, RESULT_STATUSES, STATUS_LABEL } from "@/lib/result-status";
-import { parseTrend } from "@/lib/records";
+import { parseTrend, normalizeRecordType, RECORD_TYPE_LABEL } from "@/lib/records";
 import { newestReports, reportDate, selectedReportId, snapshotHeadline, type ReportEntry } from "@/lib/reports-overview";
 
 const BAR_COLOR = { green: "bg-status-green-fg", yellow: "bg-status-yellow-fg", red: "bg-status-red-fg", needs_review: "bg-status-review-fg" } as const;
@@ -34,7 +34,7 @@ export function ReportsOverview({ reports, rows, requested, onSelect, renderDeta
 }) {
   const ordered = newestReports(reports);
   const selected = selectedReportId(ordered, requested);
-  const latest = ordered[0];
+  const latest = ordered.find(report => normalizeRecordType(report.record_type) === "lab_report");
   const parameters = buildParameters(rows.filter(row => reports.some(report => report.id === row.report_id)));
   const latestResults: DisplayResult[] = rows.filter(row => row.report_id === latest?.id).map(row => ({ ...row, explanation: null }));
   const counts = countByStatus(latestResults);
@@ -83,8 +83,8 @@ export function ReportsOverview({ reports, rows, requested, onSelect, renderDeta
 
       <section aria-labelledby="your-reports" className="space-y-4"><h2 id="your-reports" className="text-xl font-semibold">Your reports</h2>
         <ul className="space-y-2">{ordered.map(report => <li key={report.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-xl border border-border bg-card px-4 py-3 sm:flex sm:justify-between">
-          <div className="min-w-0"><p className="font-medium">{dateLabel(report)}</p><p className="truncate text-sm text-muted-foreground">{report.lab_name || "Lab report"}</p></div>
-          <div className="flex shrink-0 items-center gap-3"><ReportStatus status={report.status} /><Button variant="outline" size="sm" onClick={() => onSelect(report.id)} aria-label={`Open ${report.lab_name || "Lab report"} ${dateLabel(report)}`}>Open</Button></div>
+          <div className="min-w-0"><p className="font-medium">{dateLabel(report)}</p><p className="truncate text-sm text-muted-foreground">{report.title || report.lab_name || RECORD_TYPE_LABEL[normalizeRecordType(report.record_type)]}</p>{normalizeRecordType(report.record_type) !== "lab_report" && <p className="text-sm text-muted-foreground">{RECORD_TYPE_LABEL[normalizeRecordType(report.record_type)]}</p>}</div>
+          <div className="flex shrink-0 items-center gap-3"><ReportStatus status={report.status} />{normalizeRecordType(report.record_type) === "lab_report" ? <Button variant="outline" size="sm" onClick={() => onSelect(report.id)} aria-label={`Open ${report.title || report.lab_name || "Lab report"} ${dateLabel(report)}`}>Open</Button> : <Button asChild variant="outline" size="sm"><Link to="/records/$recordId" params={{ recordId: report.id }}>Open</Link></Button>}</div>
         </li>)}</ul>
       </section>
     </>}

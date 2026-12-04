@@ -44,3 +44,5 @@ use the editor.
 - The Reports tab is a snapshot (headline, status bar, since-last-time chips, top-3 closer look, report list); the full status grid lives only on Trends. Why: keep Reports concise.
 - Trends has exclusive chart, status-grid and parameter-card views; trends-line-presentation.ts computes display-only baseline changes and unit-aware domains for trends-line-chart.tsx. Why: chart transformations never alter persisted analysis, and shared filters apply to every view.
 - test_aliases is server-only reference data: read via supabaseAdmin inside processReport; no user RLS policy. Why: avoids exposing the table to any signed-up account.
+- AccountMenu uses the existing Radix dropdown for keyboard/click access and delayed mouse dismissal; Profile saves only display_name through Supabase Auth metadata. Why: reuse accessible controls and avoid new account tables.
+- Reports lists all upload types, opening non-lab records in their existing private preview; /records redirects to /reports. Why: removing the Records tab must not hide uploaded documents.

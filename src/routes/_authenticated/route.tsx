@@ -1,9 +1,8 @@
 import { createFileRoute, Link, Outlet, redirect, useNavigate } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
-import { LogOut } from "lucide-react";
+import { AccountMenu } from "@/components/account-menu";
 import { LogoMark } from "@/components/logo";
 import { supabase } from "@/integrations/supabase/client";
-import { Button } from "@/components/ui/button";
 
 export const Route = createFileRoute("/_authenticated")({
   ssr: false,
@@ -35,15 +34,10 @@ function AppLayout() {
             <LogoMark className="size-8" />
             <span className="truncate">AI Lab Report Explainer</span>
           </Link>
-          <div className="flex items-center gap-3">
-            <span className="hidden truncate text-base text-muted-foreground sm:inline">{user.email}</span>
-            <Button variant="ghost" size="sm" onClick={handleSignOut}>
-              <LogOut className="size-4" /> Sign out
-            </Button>
-          </div>
+          <AccountMenu user={user} onLogout={handleSignOut} />
         </div>
         <nav aria-label="Main" className="mx-auto flex max-w-4xl gap-1 overflow-x-auto px-4 pb-2 text-base">
-          {([["/reports", "Reports"], ["/records", "My records"], ["/trends", "Trends"]] as const).map(([to, label]) => (
+          {([["/reports", "Reports"], ["/trends", "Trends"]] as const).map(([to, label]) => (
             <Link key={to} to={to} className="rounded-full px-4 py-2 font-medium text-muted-foreground hover:bg-muted hover:text-foreground"
               activeProps={{ className: "bg-accent text-accent-foreground" }}>{label}</Link>
           ))}

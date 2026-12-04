@@ -1,4 +1,7 @@
 # Requested work
+- [x] Keep only the top disclaimer and replace header account details with an accessible menu.
+- [x] Add editable Profile, redirect Records and keep all uploads accessible from Reports.
+- [x] Verify menu interactions, profile save behavior and navigation without changing report analysis.
 - [x] Rework Trends into exclusive Charts, Table and Parameter Trends views with shared filters.
 - [x] Verify line-chart unit modes, baseline exclusions, markers, legend and view switching.
 - [x] Rebuild My reports as a shared trend overview with selectable inline report details.
@@ -22,3 +25,5 @@ Trends verification: all 30 tests passed and build OK. Isolated desktop/phone ch
 Reports overview verification: 35 tests pass. Isolated desktop/phone walkthrough confirms newest-first dropdown, default overview, collapsed panels with latest out-of-range tests visible, opening real shared inline details and explanations, returning to overview, and single-report auto-selection. Trends regression walkthrough also passes; no page overflow or console errors. Signed-in report reads remain unverified because user-managed Supabase cannot supply a preview session. Data reads are reused; analysis, tables and policies are unchanged.
 
 Three-view Trends verification: 31 targeted tests pass and preview build OK. Desktop/phone sample-report checks confirm exclusive views, shared filters, card selection, legend hide/show, tooltip status labels, outside-range rings, actual/percentage modes, labelled single-parameter reference band and no horizontal overflow or runtime errors. Real signed-in Trends remains unverified because user-managed Supabase cannot supply a preview session; data reads, extraction, comparisons and policies are unchanged.
+
+Account/Profile verification: sample-account desktop/touch checks confirm hover bridge and delay, Enter/Space/Escape, outside dismissal, navigation closure, mobile menu bounds, profile save/read-back callback and all four upload types in Reports with non-lab preview links. Auth metadata saving and real sign-out remain unverified against a live account because user-managed Supabase cannot supply a session. No analysis, schema or policy changes.
