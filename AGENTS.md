@@ -39,3 +39,4 @@ use the editor.
 - Result status visuals come from src/components/status-badge.tsx (colour + icon + text label together). Why: colour must never be the only signal.
 - Results show as cards below md and as a table from md up in Report Details. Why: tables are unreadable on phones.
 - Report Details display grouping, shortlist, and history formatting live in report-presentation.ts; they never change persisted statuses or comparisons. Why: presentation can evolve independently of extraction.
+- Trends uses trends-presentation.ts for display grouping and chart domains; persisted statuses/trends remain authoritative and mixed units are never connected. Why: chart presentation must not alter analysis or imply invalid comparisons.
