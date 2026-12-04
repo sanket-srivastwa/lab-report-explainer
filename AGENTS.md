@@ -38,3 +38,4 @@ use the editor.
 - Trend and summary JSON are read only through src/lib/records.ts (parseTrend, summaryToText), which tolerates several shapes. Why: persisted records may have different JSON shapes.
 - Result status visuals come from src/components/status-badge.tsx (colour + icon + text label together). Why: colour must never be the only signal.
 - Results show as cards below md and as a table from md up in Report Details. Why: tables are unreadable on phones.
+- Report Details display grouping, shortlist, and history formatting live in report-presentation.ts; they never change persisted statuses or comparisons. Why: presentation can evolve independently of extraction.
