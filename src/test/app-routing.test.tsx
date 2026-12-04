@@ -3,6 +3,7 @@ import { createRouter, rootRouteId } from "@tanstack/react-router";
 import { describe, expect, it } from "vitest";
 
 import { routeTree } from "@/routeTree.gen";
+import { MAIN_NAV } from "@/lib/nav";
 
 // Match routes without running loaders or rendering: loaders may need a server or
 // network the test run lacks, and jsdom never loads the stylesheets React waits on.
@@ -13,5 +14,14 @@ describe("App routing", () => {
     const matches = router.matchRoutes("/");
 
     expect(matches.at(-1)?.routeId).not.toBe(rootRouteId);
+  });
+
+  it("keeps a page for every main navigation tab", () => {
+    const router = createRouter({ routeTree, context: { queryClient: new QueryClient() } });
+
+    expect(MAIN_NAV.map((entry) => entry.label)).toEqual(["Reports", "Trends"]);
+    for (const { to } of MAIN_NAV) {
+      expect(router.matchRoutes(to).at(-1)?.routeId).not.toBe(rootRouteId);
+    }
   });
 });

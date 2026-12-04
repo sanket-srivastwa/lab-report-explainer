@@ -2,6 +2,7 @@ import { createFileRoute, Link, Outlet, redirect, useNavigate } from "@tanstack/
 import { useQueryClient } from "@tanstack/react-query";
 import { AccountMenu } from "@/components/account-menu";
 import { LogoMark } from "@/components/logo";
+import { MAIN_NAV } from "@/lib/nav";
 import { supabase } from "@/integrations/supabase/client";
 
 export const Route = createFileRoute("/_authenticated")({
@@ -37,7 +38,7 @@ function AppLayout() {
           <AccountMenu user={user} onLogout={handleSignOut} />
         </div>
         <nav aria-label="Main" className="mx-auto flex max-w-4xl gap-1 overflow-x-auto px-4 pb-2 text-base">
-          {([["/trends", "Trends"]] as const).map(([to, label]) => (
+          {MAIN_NAV.map(({ to, label }) => (
             <Link key={to} to={to} className="rounded-full px-4 py-2 font-medium text-muted-foreground hover:bg-muted hover:text-foreground"
               activeProps={{ className: "bg-accent text-accent-foreground" }}>{label}</Link>
           ))}
