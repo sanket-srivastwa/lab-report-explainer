@@ -6,15 +6,20 @@ import { Switch } from "@/components/ui/switch";
 import { StatusBadge } from "@/components/status-badge";
 import { TrendsStatusGrid } from "@/components/trends-status-grid";
 import { TrendsChart } from "@/components/trends-chart";
+import { RangeDistanceChart, StatusBarChart } from "@/components/trends-overview-charts";
 import { normalizeStatus } from "@/lib/result-status";
 import { PANELS, formatRange } from "@/lib/report-presentation";
-import { buildParameters, fullDate, parameterSummary, type TrendRow } from "@/lib/trends-presentation";
+import { buildParameters, filterParameters, fullDate, parameterSummary, type StatusFilter, type TrendRow } from "@/lib/trends-presentation";
 
 export function TrendsView({ rows, selectedKey, onSelect }: { rows: TrendRow[]; selectedKey?: string; onSelect: (key: string) => void }) {
   const [grouped, setGrouped] = useState(true);
-  const parameters = buildParameters(rows);
-  const selected = parameters.find(p => p.key === selectedKey);
-    const groups = grouped ? PANELS.map(panel => ({ name: panel, parameters: parameters.filter(p => p.panel === panel) })).filter(g => g.parameters.length) : [{ name: "All parameters", parameters }];
+  const [view, setView] = useState<"charts" | "table">("charts");
+  const [panels, setPanels] = useState<string[]>([]);
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
+  const allParameters = buildParameters(rows);
+  const selected = allParameters.find(p => p.key === selectedKey);
+  const parameters = filterParameters(allParameters, panels, statusFilter);
+  const groups = grouped ? PANELS.map(panel => ({ name: panel, parameters: parameters.filter(p => p.panel === panel) })).filter(g => g.parameters.length) : [{ name: "All parameters", parameters }];
   return <div className="min-w-0 space-y-8">
     <h1 className="text-2xl font-semibold text-foreground">Trends</h1>
     <div className="flex flex-wrap items-end gap-x-8 gap-y-4 border-b border-border pb-6">
@@ -22,12 +27,17 @@ export function TrendsView({ rows, selectedKey, onSelect }: { rows: TrendRow[]; 
         <label htmlFor="trend-parameter" className="font-medium">Parameter</label>
         <Select value={selected?.key ?? "all"} onValueChange={key => onSelect(key === "all" ? "" : key)}>
           <SelectTrigger id="trend-parameter" className="h-11 bg-card text-base"><SelectValue /></SelectTrigger>
-          <SelectContent><SelectItem value="all" className="text-base">All parameters</SelectItem>{parameters.map(p => <SelectItem key={p.key} value={p.key} className="text-base">{p.name}</SelectItem>)}</SelectContent>
+          <SelectContent><SelectItem value="all" className="text-base">All parameters</SelectItem>{allParameters.map(p => <SelectItem key={p.key} value={p.key} className="text-base">{p.name}</SelectItem>)}</SelectContent>
         </Select>
       </div>
       <div className="flex h-11 items-center gap-3"><Switch id="group-panels" checked={grouped} onCheckedChange={setGrouped} /><label htmlFor="group-panels" className="font-medium">Group by panel</label></div>
+      <div className="inline-flex h-11 rounded-full border border-border bg-card p-1" role="group" aria-label="View">{(["charts", "table"] as const).map(v => <button key={v} type="button" aria-pressed={view === v} onClick={() => setView(v)} className={`rounded-full px-4 text-base font-medium ${view === v ? "bg-primary text-primary-foreground" : "text-muted-foreground"}`}>{v === "charts" ? "Charts" : "Table"}</button>)}</div>
     </div>
-    {!parameters.length ? <div className="py-14 text-center"><LineChart className="mx-auto size-10 text-muted-foreground" aria-hidden /><p className="mt-4 font-medium">No results to chart yet</p><p className="mt-2 text-muted-foreground">Your results will appear after a report is analysed.</p></div>
+    {!selected && allParameters.length > 0 && <div className="flex flex-wrap items-center gap-x-8 gap-y-4">
+      <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Panels"><span className="mr-1 font-medium">Panels</span>{PANELS.filter(p => p !== "Other tests").map(panel => { const on = panels.includes(panel); return <button key={panel} type="button" aria-pressed={on} onClick={() => setPanels(on ? panels.filter(p => p !== panel) : [...panels, panel])} className={`rounded-full border px-3 py-1.5 text-sm ${on ? "border-primary bg-secondary font-medium text-primary" : "border-border bg-card text-muted-foreground"}`}>{panel}</button>; })}</div>
+      <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Status"><span className="mr-1 font-medium">Status</span>{([["all", "All"], ["yellow", "Needs attention"], ["red", "Urgent"]] as const).map(([v, l]) => <button key={v} type="button" aria-pressed={statusFilter === v} onClick={() => setStatusFilter(v)} className={`rounded-full border px-3 py-1.5 text-sm ${statusFilter === v ? "border-primary bg-secondary font-medium text-primary" : "border-border bg-card text-muted-foreground"}`}>{l}</button>)}</div>
+    </div>}
+    {!allParameters.length ? <div className="py-14 text-center"><LineChart className="mx-auto size-10 text-muted-foreground" aria-hidden /><p className="mt-4 font-medium">No results to chart yet</p><p className="mt-2 text-muted-foreground">Your results will appear after a report is analysed.</p></div>
       : selected ? <section aria-label={`${selected.name} details`} className="space-y-6">
         <div className="flex flex-wrap items-end justify-between gap-4"><div><p className="text-sm text-muted-foreground">{selected.panel}</p><h2 className="mt-1 text-xl font-semibold">{selected.name}</h2></div><p className="text-2xl font-semibold tabular-nums">{selected.points.at(-1)?.value_numeric ?? selected.points.at(-1)?.value_raw ?? "Not provided"}<span className="ml-2 text-base font-normal text-muted-foreground">{selected.points.at(-1)?.unit}</span></p></div>
         <TrendsChart parameter={selected} />
@@ -38,7 +48,9 @@ export function TrendsView({ rows, selectedKey, onSelect }: { rows: TrendRow[]; 
           </table>
         </div>
       </section> : <>
-        <TrendsStatusGrid parameters={parameters} grouped={grouped} onSelect={onSelect} />
+        {!parameters.length ? <p className="py-10 text-center text-muted-foreground">No parameters match these filters.</p>
+          : view === "table" ? <TrendsStatusGrid parameters={parameters} grouped={grouped} onSelect={onSelect} />
+          : <div className="grid grid-cols-1 gap-6"><StatusBarChart parameters={parameters} /><RangeDistanceChart parameters={parameters} /></div>}
         <section className="space-y-6" aria-labelledby="parameter-charts-heading"><h2 id="parameter-charts-heading" className="text-xl font-semibold">Parameter trends</h2>{groups.map(group => <div key={group.name} className="space-y-3">
           {grouped && <h3 className="font-medium text-primary">{group.name}</h3>}
           <div className="grid grid-cols-1 gap-5 md:grid-cols-2">{group.parameters.map(parameter => { const latest = parameter.points.at(-1); return <Button key={parameter.key} variant="outline" className="block h-auto w-full min-w-0 whitespace-normal rounded-xl bg-card p-5 text-left shadow-card hover:bg-card" onClick={() => onSelect(parameter.key)} aria-label={`View ${parameter.name} trends`}>

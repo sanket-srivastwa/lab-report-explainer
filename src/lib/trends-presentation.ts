@@ -43,7 +43,7 @@ export function chartGeometry(points: TrendPoint[]) {
   const min = extents.length ? Math.min(...extents) : 0;
   const max = extents.length ? Math.max(...extents) : 1;
   const pad = Math.max((max - min) * 0.15, Math.abs(max) * 0.05, 0.1);
-  const domain: [number, number] = [min - pad, max + pad];
+  const domain = clampDomain([min - pad, max + pad], extents);
   const band: [number, number] | null = validRange ? [low ?? domain[0], high ?? domain[1]] : null;
   return { domain, band, connect: !unitsDiffer(points) };
 }
@@ -65,4 +65,32 @@ export function parameterSummary(parameter: Parameter) {
   if (trend.kind === "further") return `Moved further from the reference range${date}.`;
   if (trend.kind === "same") return `Stayed about the same${date}.`;
   return "No earlier comparable data for this parameter.";
+}/** Never let the axis dip below 0 when every value and limit is non-negative. */
+export function clampDomain(domain: [number, number], extents: number[]): [number, number] {
+  return extents.every(v => v >= 0) ? [Math.max(0, domain[0]), domain[1]] : domain;
+}
+/** % outside that report's own range: 0 within range, (value − nearest limit) ÷ nearest limit × 100 otherwise. */
+export function rangeDistancePercent(p: Pick<TrendRow, "value_numeric" | "ref_low" | "ref_high">): number | null {
+  const { value_numeric: v, ref_low: low, ref_high: high } = p;
+  if (v == null || !Number.isFinite(v) || (low == null && high == null) || (low != null && high != null && low > high)) return null;
+  if (high != null && v > high) return high === 0 ? null : Math.round(((v - high) / Math.abs(high)) * 1000) / 10;
+  if (low != null && v < low) return low === 0 ? null : Math.round(((v - low) / Math.abs(low)) * 1000) / 10;
+  return 0;
+}
+export function everOutside(parameter: Parameter) {
+  return parameter.points.some(p => { const d = rangeDistancePercent(p); return d != null && d !== 0; });
+}
+export function statusCountsByReport(parameters: Parameter[]) {
+  return reportColumns(parameters).map(column => {
+    const counts = { key: column.key, date: column.date, green: 0, yellow: 0, red: 0, needs_review: 0 };
+    for (const parameter of parameters) for (const point of parameter.points) if (point.column === column.key) {
+      const s = point.status === "green" || point.status === "yellow" || point.status === "red" ? point.status : "needs_review";
+      counts[s] += 1;
+    }
+    return counts;
+  });
+}
+export type StatusFilter = "all" | "yellow" | "red";
+export function filterParameters(parameters: Parameter[], panels: string[], status: StatusFilter) {
+  return parameters.filter(p => (!panels.length || panels.includes(p.panel)) && (status === "all" || p.points.some(pt => pt.status === status)));
 }
