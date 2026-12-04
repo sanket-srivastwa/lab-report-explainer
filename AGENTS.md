@@ -42,5 +42,5 @@ use the editor.
 - Trends uses trends-presentation.ts for display grouping and chart domains; persisted statuses/trends remain authoritative and mixed units are never connected. Why: chart presentation must not alter analysis or imply invalid comparisons.
 - Reports and Trends share TrendsStatusGrid and trends-query; standalone and inline details share ReportDetails and report-queries. Why: both views must preserve identical data reads, filtering, explanations and retry behavior.
 - The Reports tab is a snapshot (headline, status bar, since-last-time chips, top-3 closer look, report list); the full status grid lives only on Trends. Why: keep Reports concise.
-- Trends overview charts (status bars, % distance from range) live in trends-overview-charts.tsx using pure helpers in trends-presentation.ts. Why: distance-from-range is display-only and never alters persisted statuses.
+- Trends has exclusive chart, status-grid and parameter-card views; trends-line-presentation.ts computes display-only baseline changes and unit-aware domains for trends-line-chart.tsx. Why: chart transformations never alter persisted analysis, and shared filters apply to every view.
 - test_aliases is server-only reference data: read via supabaseAdmin inside processReport; no user RLS policy. Why: avoids exposing the table to any signed-up account.

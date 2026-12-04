@@ -85,6 +85,18 @@
 }
 
 :root {
+  --trend-line-1: oklch(0.48 0.09 195);
+  --trend-line-2: oklch(0.52 0.14 250);
+  --trend-line-3: oklch(0.65 0.15 70);
+  --trend-line-4: oklch(0.52 0.14 340);
+  --trend-line-5: oklch(0.56 0.12 155);
+  --trend-line-6: oklch(0.54 0.14 30);
+  --trend-line-7: oklch(0.58 0.13 295);
+  --trend-line-8: oklch(0.64 0.11 220);
+  --trend-line-9: oklch(0.48 0.05 80);
+  --trend-line-10: oklch(0.68 0.12 110);
+  --trend-line-11: oklch(0.64 0.13 10);
+  --trend-line-12: oklch(0.43 0.02 260);
   --radius: 0.875rem;
   --background: oklch(0.985 0.004 200);
   --foreground: oklch(0.28 0.03 257);
@@ -132,6 +144,18 @@
 }
 
 .dark {
+  --trend-line-1: oklch(0.75 0.09 195);
+  --trend-line-2: oklch(0.73 0.14 250);
+  --trend-line-3: oklch(0.80 0.15 70);
+  --trend-line-4: oklch(0.76 0.14 340);
+  --trend-line-5: oklch(0.76 0.12 155);
+  --trend-line-6: oklch(0.75 0.14 30);
+  --trend-line-7: oklch(0.76 0.13 295);
+  --trend-line-8: oklch(0.80 0.11 220);
+  --trend-line-9: oklch(0.76 0.05 80);
+  --trend-line-10: oklch(0.84 0.12 110);
+  --trend-line-11: oklch(0.82 0.13 10);
+  --trend-line-12: oklch(0.85 0.02 260);
   color-scheme: dark;
   --background: oklch(0.129 0.042 264.695);
   --foreground: oklch(0.984 0.003 247.858);

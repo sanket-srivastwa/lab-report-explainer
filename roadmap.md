@@ -1,4 +1,6 @@
 # Requested work
+- [x] Rework Trends into exclusive Charts, Table and Parameter Trends views with shared filters.
+- [x] Verify line-chart unit modes, baseline exclusions, markers, legend and view switching.
 - [x] Rebuild My reports as a shared trend overview with selectable inline report details.
 - [x] Verify default overview, latest-report cards, panel collapse, report selection and single-report state.
 - [x] Rebuild Trends with all-parameter status grid, panel toggle, compact charts and selectable detailed chart/table.
@@ -18,3 +20,5 @@ Redesign verification: all 22 tests pass; isolated desktop/phone checks confirm 
 Trends verification: all 30 tests passed and build OK. Isolated desktop/phone checks confirm all-parameter default, grouping toggle, chart-to-dropdown selection, complete reference bands, disconnected mixed-unit points, one-report state, and no page overflow or console errors. Real signed-in Trends remains unverified because user-managed Supabase cannot supply a preview session; database and analysis files are unchanged.
 
 Reports overview verification: 35 tests pass. Isolated desktop/phone walkthrough confirms newest-first dropdown, default overview, collapsed panels with latest out-of-range tests visible, opening real shared inline details and explanations, returning to overview, and single-report auto-selection. Trends regression walkthrough also passes; no page overflow or console errors. Signed-in report reads remain unverified because user-managed Supabase cannot supply a preview session. Data reads are reused; analysis, tables and policies are unchanged.
+
+Three-view Trends verification: 31 targeted tests pass and preview build OK. Desktop/phone sample-report checks confirm exclusive views, shared filters, card selection, legend hide/show, tooltip status labels, outside-range rings, actual/percentage modes, labelled single-parameter reference band and no horizontal overflow or runtime errors. Real signed-in Trends remains unverified because user-managed Supabase cannot supply a preview session; data reads, extraction, comparisons and policies are unchanged.
