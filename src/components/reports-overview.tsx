@@ -1,19 +1,33 @@
 import type { ReactNode } from "react";
-import { FileText, Upload, ArrowLeft, ArrowRight, CheckCircle2, Loader2, AlertCircle, Clock } from "lucide-react";
+import { FileText, Upload, ArrowLeft, ArrowRight, ArrowDown, ArrowUp, CheckCircle2, Loader2, AlertCircle, Clock, ScanLine, ChevronRight } from "lucide-react";
 import { Link } from "@tanstack/react-router";
 import { Button } from "@/components/ui/button";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { ComparisonCards, CloserLookCard } from "@/components/report-details-presentation";
-import { TrendsStatusGrid } from "@/components/trends-status-grid";
+import { STATUS_ICON } from "@/components/status-badge";
+import { TrendCell } from "@/components/report-details-presentation";
 import { buildParameters, fullDate, type TrendRow } from "@/lib/trends-presentation";
-import { newestReports, reportDate, selectedReportId, type ReportEntry } from "@/lib/reports-overview";
+import { closerLook, formatRange, trendCounts, type DisplayResult } from "@/lib/report-presentation";
+import { countByStatus, normalizeStatus, RESULT_STATUSES, STATUS_LABEL } from "@/lib/result-status";
+import { parseTrend } from "@/lib/records";
+import { newestReports, reportDate, selectedReportId, snapshotHeadline, type ReportEntry } from "@/lib/reports-overview";
+
+const BAR_COLOR = { green: "bg-status-green-fg", yellow: "bg-status-yellow-fg", red: "bg-status-red-fg", needs_review: "bg-status-review-fg" } as const;
+const ICON_COLOR = { green: "text-status-green-fg", yellow: "text-status-yellow-fg", red: "text-status-red-fg", needs_review: "text-status-review-fg" } as const;
 
 function ReportStatus({ status }: { status: string | null }) {
   const state = status ?? "uploaded";
   const Icon = state === "done" ? CheckCircle2 : state === "processing" ? Loader2 : state === "failed" ? AlertCircle : Clock;
-  const color = state === "done" ? "text-primary" : state === "failed" ? "text-destructive" : state === "processing" ? "text-warning-fg" : "text-muted-foreground";
-  return <span className={`inline-flex items-center gap-1.5 text-sm capitalize ${color}`}><Icon className={`size-4 ${state === "processing" ? "animate-spin motion-reduce:animate-none" : ""}`} aria-hidden />{state}</span>;
+  const color = state === "done" ? "bg-accent text-primary border-primary/20" : state === "failed" ? "bg-status-red-bg text-status-red-fg border-status-red-fg/25" : state === "processing" ? "bg-status-yellow-bg text-status-yellow-fg border-status-yellow-fg/25" : "bg-muted text-muted-foreground border-border";
+  return <span className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border px-2.5 py-0.5 text-sm font-medium capitalize ${color}`}><Icon className={`size-3.5 ${state === "processing" ? "animate-spin motion-reduce:animate-none" : ""}`} aria-hidden />{state === "done" ? "Ready" : state}</span>;
 }
+
+function MiniSpark({ values, label }: { values: number[]; label: string }) {
+  if (values.length < 2) return null;
+  const min = Math.min(...values), max = Math.max(...values);
+  const pts = values.map((v, i) => `${4 + i * 56 / (values.length - 1)},${max === min ? 12 : 20 - (v - min) * 16 / (max - min)}`);
+  return <svg viewBox="0 0 64 24" role="img" aria-label={label} className="h-6 w-16 shrink-0 text-primary"><polyline points={pts.join(" ")} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg>;
+}
+
+const dateLabel = (r: ReportEntry) => { const d = reportDate(r); return d ? fullDate(d) : "Date not provided"; };
 
 export function ReportsOverview({ reports, rows, requested, onSelect, renderDetails }: {
   reports: ReportEntry[]; rows: TrendRow[]; requested?: string; onSelect: (id: string) => void; renderDetails: (id: string) => ReactNode;
@@ -22,27 +36,57 @@ export function ReportsOverview({ reports, rows, requested, onSelect, renderDeta
   const selected = selectedReportId(ordered, requested);
   const latest = ordered[0];
   const parameters = buildParameters(rows.filter(row => reports.some(report => report.id === row.report_id)));
-  const latestResults = rows.filter(row => row.report_id === latest?.id).map(row => ({ ...row, explanation: null }));
-  const dates = ordered.flatMap(report => { const date = reportDate(report); return date ? [{ key: report.id, date, created: report.created_at ?? "" }] : []; }).reverse();
-  const first = dates[0];
-  const last = dates.at(-1);
-  const showLatest = () => { if (latest) onSelect(latest.id); };
-  return <div className="min-w-0 space-y-8">
-    <div className="space-y-5 border-b border-border pb-6">
-      <div className="flex flex-wrap items-center justify-between gap-4"><h1 className="text-2xl font-semibold">My reports</h1><Button asChild><Link to="/upload"><Upload aria-hidden />Upload report</Link></Button></div>
-      <div className="w-full max-w-lg space-y-2"><label htmlFor="reports-view" className="font-medium">View</label>
-        <Select value={selected ?? "overview"} onValueChange={id => onSelect(id === "overview" ? "" : id)}><SelectTrigger id="reports-view" className="h-auto min-h-11 bg-card text-base [&>span]:whitespace-normal"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="overview" className="text-base">All reports (overview)</SelectItem>{ordered.map(report => <SelectItem key={report.id} value={report.id} className="text-base">{reportDate(report) ? fullDate(reportDate(report) ?? "") : "Date not provided"} – {report.lab_name || "Lab report"}</SelectItem>)}</SelectContent></Select>
-      </div>
-    </div>
-    {!reports.length ? <div className="py-12 text-center"><FileText className="mx-auto size-10 text-muted-foreground" aria-hidden /><p className="mt-4 font-medium">No reports yet</p><p className="mt-2 text-muted-foreground">Your uploaded reports will appear here.</p></div> : selected ? <>
-      {reports.length === 1 ? <p className="border-l-2 border-primary pl-4 text-muted-foreground">Upload another report to see how your results change over time.</p> : <Button variant="link" className="h-auto px-0 text-base" onClick={() => onSelect("")}><ArrowLeft aria-hidden />Back to overview</Button>}
+  const latestResults: DisplayResult[] = rows.filter(row => row.report_id === latest?.id).map(row => ({ ...row, explanation: null }));
+  const counts = countByStatus(latestResults);
+  const total = latestResults.length;
+  const trends = trendCounts(latestResults);
+  const shortlist = closerLook(latestResults, 3);
+  const historyFor = (r: DisplayResult) => {
+    const key = (r.test_key || r.test_name || "").trim().toLowerCase();
+    return (parameters.find(p => p.key === key)?.points ?? []).filter(p => p.unit === r.unit && p.value_numeric != null).map(p => p.value_numeric as number);
+  };
+
+  return <div className="min-w-0 space-y-10">
+    <header className="flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
+      <div className="min-w-0"><h1 className="text-3xl font-semibold tracking-tight">My reports</h1>{latest && <p className="mt-1 text-muted-foreground">Latest report: {dateLabel(latest)}</p>}</div>
+      <Button asChild size="lg" className="h-14 w-full rounded-xl px-8 text-lg shadow-card sm:w-auto"><Link to="/upload"><Upload className="size-5" aria-hidden />Upload report</Link></Button>
+    </header>
+
+    {!reports.length ? <div className="rounded-2xl border border-border bg-card py-14 text-center shadow-card"><FileText className="mx-auto size-10 text-muted-foreground" aria-hidden /><p className="mt-4 font-medium">No reports yet</p><p className="mt-2 text-muted-foreground">Your uploaded reports will appear here.</p></div> : selected ? <>
+      <Button variant="link" className="h-auto px-0 text-base" onClick={() => onSelect("")}><ArrowLeft aria-hidden />Back to reports</Button>
       {renderDetails(selected)}
     </> : <>
-      <p className="text-muted-foreground">{reports.length} reports, {first && last ? `${fullDate(first.date)} – ${fullDate(last.date)}` : "dates not provided"}, {parameters.length} tests tracked</p>
-      <section className="space-y-4" aria-label="Latest report comparison"><div><h2 className="text-xl font-semibold">Latest report versus the previous one</h2><p className="mt-1 text-sm text-muted-foreground">{latest?.lab_name || "Lab report"}{latest && reportDate(latest) ? ` · ${fullDate(reportDate(latest) ?? "")}` : ""}</p></div><ComparisonCards results={latestResults} overview /></section>
-      <TrendsStatusGrid key={latest?.id} parameters={parameters} collapsedByDefault {...(latest ? { latestReportId: latest.id } : {})} reportDates={dates} />
-      <CloserLookCard results={latestResults} onShowAll={showLatest} />
-      <section aria-labelledby="uploaded-reports" className="space-y-3"><h2 id="uploaded-reports" className="text-xl font-semibold">Uploaded reports</h2><ul className="divide-y divide-border border-y border-border">{ordered.map(report => <li key={report.id} className="flex flex-wrap items-center justify-between gap-3 py-4"><div className="min-w-0"><p className="font-medium break-words">{report.lab_name || "Lab report"}</p><p className="text-sm text-muted-foreground">{reportDate(report) ? fullDate(reportDate(report) ?? "") : "Date not provided"}</p></div><div className="flex items-center gap-5"><ReportStatus status={report.status} /><Button variant="link" className="h-auto px-0 text-base" onClick={() => onSelect(report.id)} aria-label={`Open ${report.lab_name || "Lab report"} ${reportDate(report) ?? ""}`}>Open<ArrowRight aria-hidden /></Button></div></li>)}</ul></section>
+      <section aria-labelledby="snapshot-heading" className="space-y-7 rounded-2xl border border-border border-t-4 border-t-primary bg-card p-6 shadow-card sm:p-8">
+        <div><p className="text-sm font-medium uppercase tracking-wide text-primary">{latest?.lab_name || "Lab report"}</p><h2 id="snapshot-heading" className="mt-2 text-xl font-semibold leading-snug sm:text-2xl">{total ? snapshotHeadline(counts) : "Results will appear here once your latest report is analysed."}</h2></div>
+
+        {total > 0 && <div className="space-y-3">
+          <div className="flex h-2.5 overflow-hidden rounded-full bg-muted" aria-hidden>{RESULT_STATUSES.map(s => counts[s] > 0 && <div key={s} className={BAR_COLOR[s]} style={{ width: `${counts[s] * 100 / total}%` }} />)}</div>
+          <ul className="flex flex-wrap gap-x-5 gap-y-2 text-sm text-muted-foreground">{RESULT_STATUSES.map(s => { const Icon = STATUS_ICON[s]; return <li key={s} className="inline-flex items-center gap-1.5"><Icon className={`size-4 ${ICON_COLOR[s]}`} aria-hidden /><span className="font-semibold tabular-nums text-foreground">{counts[s]}</span>{STATUS_LABEL[s]}</li>; })}</ul>
+        </div>}
+
+        <div className="space-y-3"><h3 className="font-semibold">Since last time</h3>
+          {ordered.length < 2 ? <p className="text-muted-foreground">Upload another report to see how your results change.</p> : <ul className="flex flex-wrap gap-2">
+            {([["closer", ArrowDown, "closer to range"], ["further", ArrowUp, "further from range"], ["same", ArrowRight, "about the same"]] as const).map(([k, Icon, label]) => <li key={k} className="inline-flex items-center gap-1.5 rounded-full bg-accent px-3.5 py-1.5 text-base text-accent-foreground"><Icon className="size-4 text-primary" aria-hidden /><span className="font-semibold tabular-nums">{trends[k]}</span>{label}</li>)}
+          </ul>}
+        </div>
+
+        <div className="space-y-3 border-t border-border pt-6">
+          <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="flex items-center gap-2 font-semibold"><ScanLine className="size-5 text-primary" aria-hidden />Worth a closer look</h3><Button asChild variant="link" className="h-auto px-0 text-base"><Link to="/trends">See all trends<ChevronRight aria-hidden /></Link></Button></div>
+          {shortlist.length === 0 ? <p className="text-muted-foreground">{total ? "No results outside the lab's reference ranges." : "Nothing to show yet."}</p> : <ul className="space-y-2">
+            {shortlist.map(r => { const s = normalizeStatus(r.status); const Icon = STATUS_ICON[s]; return <li key={r.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-xl bg-background px-4 py-3">
+              <div className="min-w-0"><p className="flex items-center gap-2 font-medium"><Icon className={`size-4 shrink-0 ${ICON_COLOR[s]}`} aria-label={STATUS_LABEL[s]} /><span className="truncate">{r.test_name ?? "Unnamed test"}</span></p><p className="mt-0.5 text-sm text-muted-foreground"><span className="font-semibold text-foreground">{r.value_raw ?? r.value_numeric ?? "Not available"}{r.unit ? ` ${r.unit}` : ""}</span> · Range {formatRange(r.ref_low, r.ref_high)}{r.unit && (r.ref_low != null || r.ref_high != null) ? ` ${r.unit}` : ""}</p></div>
+              <div className="flex shrink-0 items-center gap-2"><MiniSpark values={historyFor(r)} label={`${r.test_name ?? "Test"} values over time`} /><TrendCell trend={parseTrend(r.trend)} unit={r.unit} compact /></div>
+            </li>; })}
+          </ul>}
+        </div>
+      </section>
+
+      <section aria-labelledby="your-reports" className="space-y-4"><h2 id="your-reports" className="text-xl font-semibold">Your reports</h2>
+        <ul className="space-y-2">{ordered.map(report => <li key={report.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-xl border border-border bg-card px-4 py-3 sm:flex sm:justify-between">
+          <div className="min-w-0"><p className="font-medium">{dateLabel(report)}</p><p className="truncate text-sm text-muted-foreground">{report.lab_name || "Lab report"}</p></div>
+          <div className="flex shrink-0 items-center gap-3"><ReportStatus status={report.status} /><Button variant="outline" size="sm" onClick={() => onSelect(report.id)} aria-label={`Open ${report.lab_name || "Lab report"} ${dateLabel(report)}`}>Open</Button></div>
+        </li>)}</ul>
+      </section>
     </>}
   </div>;
 }

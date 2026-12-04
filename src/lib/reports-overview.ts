@@ -8,7 +8,15 @@ export function newestReports(reports: ReportEntry[]) {
 }
 export function selectedReportId(reports: ReportEntry[], requested?: string) {
   if (requested && reports.some(r => r.id === requested)) return requested;
-  return reports.length === 1 ? reports[0]?.id ?? null : null;
+  return null;
+}
+export function snapshotHeadline(counts: Record<"green" | "yellow" | "red" | "needs_review", number>) {
+  const total = counts.green + counts.yellow + counts.red + counts.needs_review;
+  const parts = [
+    [counts.green, "within range", "within range"], [counts.yellow, "needs attention", "need attention"],
+    [counts.red, "is urgent", "are urgent"], [counts.needs_review, "needs review", "need review"],
+  ].filter(([n]) => (n as number) > 0).map(([n, one, many]) => `${n} ${n === 1 ? one : many}`);
+  return `${total} ${total === 1 ? "test" : "tests"} in your latest report${parts.length ? `: ${parts.join(", ")}` : ""}.`;
 }
 export function gridVisibleParameters(parameters: Parameter[], collapsed: boolean, latestReportId?: string) {
   if (!collapsed) return parameters;

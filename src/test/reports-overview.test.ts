@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { gridVisibleParameters, newestReports, selectedReportId, type ReportEntry } from "@/lib/reports-overview";
+import { gridVisibleParameters, newestReports, selectedReportId, snapshotHeadline, type ReportEntry } from "@/lib/reports-overview";
 import { buildParameters, type TrendRow } from "@/lib/trends-presentation";
 
 const report = (id: string, date: string): ReportEntry => ({ id, report_date: date, created_at: `${date}T12:00:00Z`, lab_name: "Test Lab", status: "done" });
@@ -8,8 +8,11 @@ describe("Reports overview presentation", () => {
   it("defaults to overview when more than one report exists", () => {
     expect(selectedReportId([report("first", "2026-03-12"), report("latest", "2026-07-18")])).toBeNull();
   });
-  it("automatically selects the only report", () => {
-    expect(selectedReportId([report("only", "2026-07-18")])).toBe("only");
+  it("shows the snapshot even when only one report exists", () => {
+    expect(selectedReportId([report("only", "2026-07-18")])).toBeNull();
+  });
+  it("summarises the latest report's statuses", () => {
+    expect(snapshotHeadline({ green: 9, yellow: 7, red: 0, needs_review: 1 })).toBe("17 tests in your latest report: 9 within range, 7 need attention, 1 needs review.");
   });
   it("selects an existing report and rejects unknown selections", () => {
     const reports = [report("first", "2026-03-12"), report("latest", "2026-07-18")];
