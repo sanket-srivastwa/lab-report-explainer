@@ -46,3 +46,4 @@ use the editor.
 - test_aliases is server-only reference data: read via supabaseAdmin inside processReport; no user RLS policy. Why: avoids exposing the table to any signed-up account.
 - AccountMenu uses the existing Radix dropdown for keyboard/click access and delayed mouse dismissal; Profile saves only display_name through Supabase Auth metadata. Why: reuse accessible controls and avoid new account tables.
 - Reports lists all upload types, opening non-lab records in their existing private preview; the account menu "My reports" opens the /records list (search, type, sort). Why: users want a searchable list of every upload.
+- Report deletion goes through src/lib/delete-report.ts (row then storage file) and DeleteReportButton invalidates every report/trend query key. Why: charts and lists must refresh together.

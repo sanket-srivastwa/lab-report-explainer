@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { FileText, Upload, ArrowLeft, ArrowRight, ArrowDown, ArrowUp, CheckCircle2, Loader2, AlertCircle, Clock, ScanLine, ChevronRight } from "lucide-react";
 import { Link } from "@tanstack/react-router";
 import { Button } from "@/components/ui/button";
+import { DeleteReportButton } from "@/components/delete-report-button";
 import { STATUS_ICON } from "@/components/status-badge";
 import { TrendCell } from "@/components/report-details-presentation";
 import { buildParameters, fullDate, type TrendRow } from "@/lib/trends-presentation";
@@ -84,7 +85,7 @@ export function ReportsOverview({ reports, rows, requested, onSelect, renderDeta
       <section aria-labelledby="your-reports" className="space-y-4"><h2 id="your-reports" className="text-xl font-semibold">Your reports</h2>
         <ul className="space-y-2">{ordered.map(report => <li key={report.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-xl border border-border bg-card px-4 py-3 sm:flex sm:justify-between">
           <div className="min-w-0"><p className="font-medium">{dateLabel(report)}</p><p className="truncate text-sm text-muted-foreground">{report.title || report.lab_name || RECORD_TYPE_LABEL[normalizeRecordType(report.record_type)]}</p>{normalizeRecordType(report.record_type) !== "lab_report" && <p className="text-sm text-muted-foreground">{RECORD_TYPE_LABEL[normalizeRecordType(report.record_type)]}</p>}</div>
-          <div className="flex shrink-0 items-center gap-3"><ReportStatus status={report.status} />{normalizeRecordType(report.record_type) === "lab_report" ? <Button variant="outline" size="sm" onClick={() => onSelect(report.id)} aria-label={`Open ${report.title || report.lab_name || "Lab report"} ${dateLabel(report)}`}>Open</Button> : <Button asChild variant="outline" size="sm"><Link to="/records/$recordId" params={{ recordId: report.id }}>Open</Link></Button>}</div>
+          <div className="flex shrink-0 items-center gap-3"><ReportStatus status={report.status} />{normalizeRecordType(report.record_type) === "lab_report" ? <Button variant="outline" size="sm" onClick={() => onSelect(report.id)} aria-label={`Open ${report.title || report.lab_name || "Lab report"} ${dateLabel(report)}`}>Open</Button> : <Button asChild variant="outline" size="sm"><Link to="/records/$recordId" params={{ recordId: report.id }}>Open</Link></Button>}<DeleteReportButton id={report.id} name={report.title || report.lab_name || "report"} onDeleted={() => { if (requested === report.id) onSelect(""); }} /></div>
         </li>)}</ul>
       </section>
     </>}

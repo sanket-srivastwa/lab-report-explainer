@@ -1,0 +1,1 @@
+CREATE POLICY "Users delete own report files" ON storage.objects FOR DELETE TO authenticated USING (bucket_id = 'reports' AND (storage.foldername(name))[1] = (SELECT auth.uid())::text);

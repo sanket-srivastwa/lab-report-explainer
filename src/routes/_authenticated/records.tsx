@@ -3,6 +3,7 @@ import { queryOptions, useSuspenseQuery } from "@tanstack/react-query";
 import { FileText, Search } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
+import { DeleteReportButton } from "@/components/delete-report-button";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { RECORD_TYPES, RECORD_TYPE_LABEL, normalizeRecordType } from "@/lib/records";
@@ -130,10 +131,13 @@ function RecordsPage() {
             );
             const cls = "grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-2xl border border-border bg-card shadow-card p-4 transition-colors hover:border-primary";
             return (
-              <li key={r.id}>
+              <li key={r.id} className="flex items-center gap-2">
+                <div className="min-w-0 flex-1">
                 {rt === "lab_report"
                   ? <Link to="/reports/$reportId" params={{ reportId: r.id }} className={cls}>{inner}</Link>
                   : <Link to="/records/$recordId" params={{ recordId: r.id }} className={cls}>{inner}</Link>}
+                </div>
+                <DeleteReportButton id={r.id} name={r.title || r.lab_name || RECORD_TYPE_LABEL[rt]} />
               </li>
             );
           })}
