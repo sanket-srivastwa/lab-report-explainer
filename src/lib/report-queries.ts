@@ -8,7 +8,7 @@ export const reportQuery = (id: string) =>
     queryFn: async () => {
       const { data, error } = await supabase
         .from("reports")
-        .select("id, lab_name, title, report_date, status, file_path, summary")
+        .select("id, lab_name, title, report_date, status, file_path, summary, insights, insights_generated_at")
         .eq("id", id)
         .maybeSingle();
       if (error) throw new Error("Could not load this report.");

@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { FileText, Upload, ArrowLeft, ArrowRight, ArrowDown, ArrowUp, CheckCircle2, Loader2, AlertCircle, Clock, ScanLine, ChevronRight } from "lucide-react";
+import { FileText, Upload, ArrowLeft, ArrowRight, ArrowDown, ArrowUp, CheckCircle2, Loader2, AlertCircle, Clock, ScanLine, ChevronRight, Lightbulb } from "lucide-react";
 import { Link } from "@tanstack/react-router";
 import { Button } from "@/components/ui/button";
 import { DeleteReportButton } from "@/components/delete-report-button";
@@ -9,6 +9,7 @@ import { buildParameters, fullDate, type TrendRow } from "@/lib/trends-presentat
 import { closerLook, formatRange, trendCounts, type DisplayResult } from "@/lib/report-presentation";
 import { countByStatus, normalizeStatus, RESULT_STATUSES, STATUS_LABEL } from "@/lib/result-status";
 import { parseTrend, normalizeRecordType, RECORD_TYPE_LABEL } from "@/lib/records";
+import { parseInsights } from "@/lib/insights";
 import { newestReports, reportDate, selectedReportId, snapshotHeadline, type ReportEntry } from "@/lib/reports-overview";
 
 const BAR_COLOR = { green: "bg-status-green-fg", yellow: "bg-status-yellow-fg", red: "bg-status-red-fg", needs_review: "bg-status-review-fg" } as const;
@@ -59,6 +60,8 @@ export function ReportsOverview({ reports, rows, requested, onSelect, renderDeta
     </> : <>
       <section aria-labelledby="snapshot-heading" className="space-y-7 rounded-2xl border border-border border-t-4 border-t-primary bg-card p-6 shadow-card sm:p-8">
         <div><p className="text-sm font-medium uppercase tracking-wide text-primary">{latest?.lab_name || "Lab report"}</p><h2 id="snapshot-heading" className="mt-2 text-xl font-semibold leading-snug sm:text-2xl">{total ? snapshotHeadline(counts) : "Results will appear here once your latest report is analysed."}</h2></div>
+
+        {(() => { const key = latest ? parseInsights(latest.insights)?.headline : null; return key && latest ? <p className="flex flex-wrap items-baseline gap-x-2 rounded-lg bg-accent px-4 py-3 text-base"><span className="inline-flex items-center gap-1.5 font-semibold text-primary"><Lightbulb className="size-4 self-center" aria-hidden />Key insight:</span><span className="min-w-0">{key}</span><Button variant="link" className="h-auto px-0 text-base" onClick={() => onSelect(latest.id)}>See insights</Button></p> : null; })()}
 
         {total > 0 && <div className="space-y-3">
           <div className="flex h-2.5 overflow-hidden rounded-full bg-muted" aria-hidden>{RESULT_STATUSES.map(s => counts[s] > 0 && <div key={s} className={BAR_COLOR[s]} style={{ width: `${counts[s] * 100 / total}%` }} />)}</div>

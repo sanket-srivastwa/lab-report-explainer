@@ -41,6 +41,8 @@ export type Database = {
           created_at: string | null
           file_path: string | null
           id: string
+          insights: Json | null
+          insights_generated_at: string | null
           lab_name: string | null
           member_id: string | null
           record_type: string | null
@@ -55,6 +57,8 @@ export type Database = {
           created_at?: string | null
           file_path?: string | null
           id?: string
+          insights?: Json | null
+          insights_generated_at?: string | null
           lab_name?: string | null
           member_id?: string | null
           record_type?: string | null
@@ -68,6 +72,8 @@ export type Database = {
           created_at?: string | null
           file_path?: string | null
           id?: string
+          insights?: Json | null
+          insights_generated_at?: string | null
           lab_name?: string | null
           member_id?: string | null
           record_type?: string | null

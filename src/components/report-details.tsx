@@ -14,6 +14,7 @@ import {
   RESULT_STATUSES, STATUS_CHIP, countByStatus, normalizeStatus, type ResultStatus,
 } from "@/lib/result-status";
 
+import { ReportInsights } from "@/components/report-insights";
 import { reportQuery, resultsQuery, historyQuery } from "@/lib/report-queries";
 
 type Filter = "all" | ResultStatus;
@@ -197,6 +198,8 @@ export function ReportDetails({ reportId, filterValue, onFilterChange, inline = 
           </Button>
         </div>
       )}
+
+      {report.status === "done" && results.length > 0 && <ReportInsights reportId={report.id} insights={report.insights} generatedAt={report.insights_generated_at} />}
 
       <div id="report-results" className="scroll-mt-6 space-y-4">
       <h2 className="text-xl font-semibold text-foreground">All results <span className="font-normal text-muted-foreground">({results.length})</span></h2>

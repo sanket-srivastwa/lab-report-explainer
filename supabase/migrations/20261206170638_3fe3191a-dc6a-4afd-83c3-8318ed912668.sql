@@ -1,0 +1,1 @@
+ALTER TABLE public.reports ADD COLUMN IF NOT EXISTS insights jsonb, ADD COLUMN IF NOT EXISTS insights_generated_at timestamptz;

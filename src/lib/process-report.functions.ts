@@ -109,6 +109,9 @@ export const processReport = createServerFn({ method: "POST" })
       }));
     } catch { explanations = "failed"; }
     await supabase.from("reports").update({ summary: { ...summary, explanations, timings: timer.timings, ai_calls: timer.aiCalls } }).eq("id", report.id);
+    // A new report makes earlier insights' comparison text out of date.
+    const { data: older } = await supabase.from("reports").select("id, insights").eq("user_id", userId).neq("id", report.id).not("insights", "is", null);
+    await Promise.all((older ?? []).map(o => supabase.from("reports").update({ insights: { ...asObject(o.insights), stale: true } }).eq("id", o.id)));
     console.log("[report-timing]", JSON.stringify({ report: report.id, total: timer.timings, ai_calls: timer.aiCalls }));
     return { ok: true, message: "Report analysed." };
   });
