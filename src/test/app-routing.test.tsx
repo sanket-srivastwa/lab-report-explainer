@@ -16,10 +16,16 @@ describe("App routing", () => {
     expect(matches.at(-1)?.routeId).not.toBe(rootRouteId);
   });
 
+  it("matches report-specific insights separately from the latest-report page", () => {
+    const router = createRouter({ routeTree, context: { queryClient: new QueryClient() } });
+    expect(router.matchRoutes("/insights/report-123").at(-1)?.routeId).toBe("/_authenticated/insights_/$reportId");
+    expect(router.matchRoutes("/insights").at(-1)?.routeId).toBe("/_authenticated/insights");
+  });
+
   it("keeps a page for every main navigation tab", () => {
     const router = createRouter({ routeTree, context: { queryClient: new QueryClient() } });
 
-    expect(MAIN_NAV.map((entry) => entry.label)).toEqual(["Reports", "Trends"]);
+    expect(MAIN_NAV.map((entry) => entry.label)).toEqual(["Trends", "Insights"]);
     for (const { to } of MAIN_NAV) {
       expect(router.matchRoutes(to).at(-1)?.routeId).not.toBe(rootRouteId);
     }

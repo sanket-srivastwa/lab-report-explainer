@@ -28,3 +28,8 @@ Three-view Trends verification: 31 targeted tests pass and preview build OK. Des
 
 Account/Profile verification: sample-account desktop/touch checks confirm hover bridge and delay, Enter/Space/Escape, outside dismissal, navigation closure, mobile menu bounds, profile save/read-back callback and all four upload types in Reports with non-lab preview links. Auth metadata saving and real sign-out remain unverified against a live account because user-managed Supabase cannot supply a session. No analysis, schema or policy changes.
 - [x] Restore the Reports tab in the main navigation while keeping the disclaimer in the footer.
+
+- [x] Move Insights to dedicated latest/report pages with exclusive sections and update navigation/report links.
+- [x] Verify selection, saved-content reuse, and routes without changing generation.
+
+Insights verification: 76 tests passed and preview build OK. Desktop/phone signed-out checks confirm both Insights URLs preserve sign-in protection with no runtime errors. Real signed-in Insights and mobile content layout remain unverified because the connected user-managed Supabase cannot provide a testing session. Generation, wording, database, and analysis files are unchanged.

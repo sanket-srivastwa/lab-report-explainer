@@ -12,12 +12,14 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AuthenticatedRouteRouteImport } from './routes/_authenticated/route'
 import { Route as AuthRouteImport } from './routes/auth'
+import { Route as AuthenticatedInsightsRouteImport } from './routes/_authenticated/insights'
 import { Route as AuthenticatedMyReportsRouteImport } from './routes/_authenticated/my-reports'
 import { Route as AuthenticatedProfileRouteImport } from './routes/_authenticated/profile'
 import { Route as AuthenticatedRecordsRouteImport } from './routes/_authenticated/records'
 import { Route as AuthenticatedReportsRouteImport } from './routes/_authenticated/reports'
 import { Route as AuthenticatedTrendsRouteImport } from './routes/_authenticated/trends'
 import { Route as AuthenticatedUploadRouteImport } from './routes/_authenticated/upload'
+import { Route as AuthenticatedInsightsReportIdRouteImport } from './routes/_authenticated/insights_.$reportId'
 import { Route as AuthenticatedRecordsRecordIdRouteImport } from './routes/_authenticated/records_.$recordId'
 import { Route as AuthenticatedReportsReportIdRouteImport } from './routes/_authenticated/reports_.$reportId'
 
@@ -34,6 +36,11 @@ const AuthRoute = AuthRouteImport.update({
   id: '/auth',
   path: '/auth',
   getParentRoute: () => rootRouteImport,
+} as any)
+const AuthenticatedInsightsRoute = AuthenticatedInsightsRouteImport.update({
+  id: '/insights',
+  path: '/insights',
+  getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
 const AuthenticatedMyReportsRoute = AuthenticatedMyReportsRouteImport.update({
   id: '/my-reports',
@@ -65,6 +72,12 @@ const AuthenticatedUploadRoute = AuthenticatedUploadRouteImport.update({
   path: '/upload',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const AuthenticatedInsightsReportIdRoute =
+  AuthenticatedInsightsReportIdRouteImport.update({
+    id: '/insights_/$reportId',
+    path: '/insights/$reportId',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
 const AuthenticatedRecordsRecordIdRoute =
   AuthenticatedRecordsRecordIdRouteImport.update({
     id: '/records_/$recordId',
@@ -81,24 +94,28 @@ const AuthenticatedReportsReportIdRoute =
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/auth': typeof AuthRoute
+  '/insights': typeof AuthenticatedInsightsRoute
   '/my-reports': typeof AuthenticatedMyReportsRoute
   '/profile': typeof AuthenticatedProfileRoute
   '/records': typeof AuthenticatedRecordsRoute
   '/reports': typeof AuthenticatedReportsRoute
   '/trends': typeof AuthenticatedTrendsRoute
   '/upload': typeof AuthenticatedUploadRoute
+  '/insights/$reportId': typeof AuthenticatedInsightsReportIdRoute
   '/records/$recordId': typeof AuthenticatedRecordsRecordIdRoute
   '/reports/$reportId': typeof AuthenticatedReportsReportIdRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/auth': typeof AuthRoute
+  '/insights': typeof AuthenticatedInsightsRoute
   '/my-reports': typeof AuthenticatedMyReportsRoute
   '/profile': typeof AuthenticatedProfileRoute
   '/records': typeof AuthenticatedRecordsRoute
   '/reports': typeof AuthenticatedReportsRoute
   '/trends': typeof AuthenticatedTrendsRoute
   '/upload': typeof AuthenticatedUploadRoute
+  '/insights/$reportId': typeof AuthenticatedInsightsReportIdRoute
   '/records/$recordId': typeof AuthenticatedRecordsRecordIdRoute
   '/reports/$reportId': typeof AuthenticatedReportsReportIdRoute
 }
@@ -107,12 +124,14 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/_authenticated': typeof AuthenticatedRouteRouteWithChildren
   '/auth': typeof AuthRoute
+  '/_authenticated/insights': typeof AuthenticatedInsightsRoute
   '/_authenticated/my-reports': typeof AuthenticatedMyReportsRoute
   '/_authenticated/profile': typeof AuthenticatedProfileRoute
   '/_authenticated/records': typeof AuthenticatedRecordsRoute
   '/_authenticated/reports': typeof AuthenticatedReportsRoute
   '/_authenticated/trends': typeof AuthenticatedTrendsRoute
   '/_authenticated/upload': typeof AuthenticatedUploadRoute
+  '/_authenticated/insights_/$reportId': typeof AuthenticatedInsightsReportIdRoute
   '/_authenticated/records_/$recordId': typeof AuthenticatedRecordsRecordIdRoute
   '/_authenticated/reports_/$reportId': typeof AuthenticatedReportsReportIdRoute
 }
@@ -121,24 +140,28 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/auth'
+    | '/insights'
     | '/my-reports'
     | '/profile'
     | '/records'
     | '/reports'
     | '/trends'
     | '/upload'
+    | '/insights/$reportId'
     | '/records/$recordId'
     | '/reports/$reportId'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
     | '/auth'
+    | '/insights'
     | '/my-reports'
     | '/profile'
     | '/records'
     | '/reports'
     | '/trends'
     | '/upload'
+    | '/insights/$reportId'
     | '/records/$recordId'
     | '/reports/$reportId'
   id:
@@ -146,12 +169,14 @@ export interface FileRouteTypes {
     | '/'
     | '/_authenticated'
     | '/auth'
+    | '/_authenticated/insights'
     | '/_authenticated/my-reports'
     | '/_authenticated/profile'
     | '/_authenticated/records'
     | '/_authenticated/reports'
     | '/_authenticated/trends'
     | '/_authenticated/upload'
+    | '/_authenticated/insights_/$reportId'
     | '/_authenticated/records_/$recordId'
     | '/_authenticated/reports_/$reportId'
   fileRoutesById: FileRoutesById
@@ -184,6 +209,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/auth'
       preLoaderRoute: typeof AuthRouteImport
       parentRoute: typeof rootRouteImport
+    }
+    '/_authenticated/insights': {
+      id: '/_authenticated/insights'
+      path: '/insights'
+      fullPath: '/insights'
+      preLoaderRoute: typeof AuthenticatedInsightsRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
     }
     '/_authenticated/my-reports': {
       id: '/_authenticated/my-reports'
@@ -227,6 +259,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedUploadRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/insights_/$reportId': {
+      id: '/_authenticated/insights_/$reportId'
+      path: '/insights/$reportId'
+      fullPath: '/insights/$reportId'
+      preLoaderRoute: typeof AuthenticatedInsightsReportIdRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/records_/$recordId': {
       id: '/_authenticated/records_/$recordId'
       path: '/records/$recordId'
@@ -245,23 +284,27 @@ declare module '@tanstack/react-router' {
 }
 
 interface AuthenticatedRouteRouteChildren {
+  AuthenticatedInsightsRoute: typeof AuthenticatedInsightsRoute
   AuthenticatedMyReportsRoute: typeof AuthenticatedMyReportsRoute
   AuthenticatedProfileRoute: typeof AuthenticatedProfileRoute
   AuthenticatedRecordsRoute: typeof AuthenticatedRecordsRoute
   AuthenticatedReportsRoute: typeof AuthenticatedReportsRoute
   AuthenticatedTrendsRoute: typeof AuthenticatedTrendsRoute
   AuthenticatedUploadRoute: typeof AuthenticatedUploadRoute
+  AuthenticatedInsightsReportIdRoute: typeof AuthenticatedInsightsReportIdRoute
   AuthenticatedRecordsRecordIdRoute: typeof AuthenticatedRecordsRecordIdRoute
   AuthenticatedReportsReportIdRoute: typeof AuthenticatedReportsReportIdRoute
 }
 
 const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
+  AuthenticatedInsightsRoute: AuthenticatedInsightsRoute,
   AuthenticatedMyReportsRoute: AuthenticatedMyReportsRoute,
   AuthenticatedProfileRoute: AuthenticatedProfileRoute,
   AuthenticatedRecordsRoute: AuthenticatedRecordsRoute,
   AuthenticatedReportsRoute: AuthenticatedReportsRoute,
   AuthenticatedTrendsRoute: AuthenticatedTrendsRoute,
   AuthenticatedUploadRoute: AuthenticatedUploadRoute,
+  AuthenticatedInsightsReportIdRoute: AuthenticatedInsightsReportIdRoute,
   AuthenticatedRecordsRecordIdRoute: AuthenticatedRecordsRecordIdRoute,
   AuthenticatedReportsReportIdRoute: AuthenticatedReportsReportIdRoute,
 }

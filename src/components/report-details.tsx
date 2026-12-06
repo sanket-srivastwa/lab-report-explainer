@@ -1,7 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
-import { AlertTriangle, ArrowLeft, Check, Circle, Loader2 } from "lucide-react";
+import { AlertTriangle, ArrowLeft, Check, Circle, Loader2, Lightbulb } from "lucide-react";
 import { parseTrend } from "@/lib/records";
 import { ComparisonOverview, ResultsPanels, previousText } from "@/components/report-details-presentation";
 import { useServerFn } from "@tanstack/react-start";
@@ -14,7 +14,7 @@ import {
   RESULT_STATUSES, STATUS_CHIP, countByStatus, normalizeStatus, type ResultStatus,
 } from "@/lib/result-status";
 
-import { ReportInsights } from "@/components/report-insights";
+import { parseInsights } from "@/lib/insights";
 import { reportQuery, resultsQuery, historyQuery } from "@/lib/report-queries";
 
 type Filter = "all" | ResultStatus;
@@ -199,7 +199,7 @@ export function ReportDetails({ reportId, filterValue, onFilterChange, inline = 
         </div>
       )}
 
-      {report.status === "done" && results.length > 0 && <ReportInsights reportId={report.id} insights={report.insights} generatedAt={report.insights_generated_at} />}
+      {report.status === "done" && results.length > 0 && <section className="flex flex-col gap-3 rounded-lg border border-border bg-accent p-4 sm:flex-row sm:items-center sm:justify-between"><div className="min-w-0"><h2 className="flex items-start gap-2 font-semibold"><Lightbulb className="mt-0.5 size-5 shrink-0 text-primary" aria-hidden />Possible explanations to discuss with your doctor</h2><p className="mt-1 text-muted-foreground">{parseInsights(report.insights)?.headline || "See possible explanations for this report"}</p></div><Button asChild variant="outline" className="shrink-0"><Link to="/insights/$reportId" params={{ reportId: report.id }}>View insights</Link></Button></section>}
 
       <div id="report-results" className="scroll-mt-6 space-y-4">
       <h2 className="text-xl font-semibold text-foreground">All results <span className="font-normal text-muted-foreground">({results.length})</span></h2>
