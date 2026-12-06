@@ -100,7 +100,7 @@ export function AccountMenu({ user, onLogout }: { user: User; onLogout: () => Pr
           </Link>
         </DropdownMenuItem>
         <DropdownMenuItem asChild className="px-3 py-2.5 text-base hover:bg-accent">
-          <Link to="/records">
+          <Link to="/my-reports">
             <FileText aria-hidden />
             My reports
           </Link>

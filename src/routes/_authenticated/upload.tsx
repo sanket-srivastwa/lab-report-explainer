@@ -97,7 +97,7 @@ function UploadPage() {
       await queryClient.invalidateQueries({ queryKey: ["records"] });
       await queryClient.invalidateQueries({ queryKey: ["report", report.id] });
       if (recordType === "lab_report") navigate({ to: "/reports/$reportId", params: { reportId: report.id } });
-      else navigate({ to: "/records" });
+      else navigate({ to: "/my-reports" });
     } catch (e) {
       setError(e instanceof Error ? e.message : "Something went wrong.");
       setBusy(false);

@@ -1,5 +1,6 @@
-// The signed-in analysis pages; reports remain available through the account menu.
+// The signed-in main tabs, in display order.
 export const MAIN_NAV = [
+  { to: "/my-reports", label: "My reports" },
   { to: "/trends", label: "Trends" },
   { to: "/insights", label: "Insights" },
 ] as const;
