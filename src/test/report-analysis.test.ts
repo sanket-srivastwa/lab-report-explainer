@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { classifyResult, compareResult, type ExtractedResult } from "@/lib/report-analysis";
-const row: ExtractedResult = { test_name: "Hemoglobin", test_key: "hemoglobin", value_raw: "14", value_numeric: 14, unit: "g/dL", ref_low: 12, ref_high: 16, confidence: 0.98, critical_flag: false, explanation: { what_it_measures: "", meaning: "", possible_factors: "", lifestyle_tips: "", talk_to_doctor: "" } };
+const row: ExtractedResult = { test_name: "Hemoglobin", test_key: "hemoglobin", value_raw: "14", value_numeric: 14, unit: "g/dL", ref_low: 12, ref_high: 16, confidence: 0.98, critical_flag: false };
 const previous = [{ test_key: "hemoglobin", value_numeric: 10, value_raw: "10", unit: "g/dL", date: "2026-11-01" }];
 describe("direct report comparison", () => {
   it("compares the first report with its own printed lab range", () => { expect(classifyResult(row)).toBe("green"); expect(classifyResult({ ...row, value_numeric: 17 })).toBe("yellow"); });

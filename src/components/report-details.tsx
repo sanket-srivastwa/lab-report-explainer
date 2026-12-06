@@ -1,11 +1,12 @@
 import { Link } from "@tanstack/react-router";
 import { useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
-import { useState } from "react";
-import { AlertTriangle, ArrowLeft, Loader2 } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { AlertTriangle, ArrowLeft, Check, Circle, Loader2 } from "lucide-react";
 import { parseTrend } from "@/lib/records";
 import { ComparisonOverview, ResultsPanels, previousText } from "@/components/report-details-presentation";
 import { useServerFn } from "@tanstack/react-start";
-import { processReport } from "@/lib/process-report.functions";
+import { explainResult, processReport } from "@/lib/process-report.functions";
+import { explanationsLoading, progressStep, type ProgressStep } from "@/lib/report-pipeline";
 import type { Json } from "@/integrations/supabase/types";
 import { Button } from "@/components/ui/button";
 import { STATUS_ICON, STATUS_STYLE } from "@/components/status-badge";
@@ -37,12 +38,26 @@ function renderValue(v: Json | undefined) {
   return <p>{String(v)}</p>;
 }
 
-function Explanation({ explanation }: { explanation: Json | null }) {
+function Explanation({ explanation, resultId, reportId }: { explanation: Json | null; resultId: string; reportId: string }) {
   const obj = explanation && typeof explanation === "object" && !Array.isArray(explanation) ? explanation : null;
   const parts = obj
     ? SECTIONS.map((s) => ({ ...s, node: renderValue(obj[s.key]) })).filter((s) => s.node)
     : [];
-  if (parts.length === 0) return <p className="text-base text-muted-foreground">Explanation not available</p>;
+  const explain = useServerFn(explainResult);
+  const queryClient = useQueryClient();
+  const started = useRef(false);
+  const [state, setState] = useState<"idle" | "loading" | "failed">("idle");
+  const missing = parts.length === 0;
+  useEffect(() => {
+    if (!missing || started.current) return;
+    started.current = true;
+    setState("loading");
+    explain({ data: { result_id: resultId } })
+      .then(async (r) => { await queryClient.invalidateQueries({ queryKey: ["results", reportId] }); setState(r.ok ? "idle" : "failed"); })
+      .catch(() => setState("failed"));
+  }, [missing, resultId, reportId, explain, queryClient]);
+  if (missing && state !== "failed") return <p role="status" className="flex items-center gap-2 text-base text-muted-foreground"><Loader2 className="size-4 animate-spin" aria-hidden /> Explanation loading…</p>;
+  if (missing) return <p className="text-base text-muted-foreground">Explanation not available</p>;
   return (
     <div className="grid gap-4 sm:grid-cols-2">
       {parts.map((s) => (
@@ -65,6 +80,29 @@ function SourceSnippet({ raw }: { raw: string | null }) {
   );
 }
 
+const STEPS: { key: ProgressStep; label: string }[] = [
+  { key: "reading", label: "Reading your report" },
+  { key: "checking", label: "Checking ranges" },
+  { key: "explaining", label: "Writing explanations" },
+];
+
+function ProgressSteps({ current, note }: { current: ProgressStep; note: string }) {
+  const at = STEPS.findIndex((s) => s.key === current);
+  return (
+    <div role="status" className="rounded-xl border border-border bg-accent p-4 text-accent-foreground">
+      <ol className="flex flex-col gap-3 sm:flex-row sm:gap-6">
+        {STEPS.map((s, i) => (
+          <li key={s.key} className={`flex items-center gap-2 text-base ${i <= at ? "font-medium" : "text-muted-foreground"}`} aria-current={i === at ? "step" : undefined}>
+            {i < at ? <Check className="size-5 shrink-0 text-primary" aria-hidden /> : i === at ? <Loader2 className="size-5 shrink-0 animate-spin" aria-hidden /> : <Circle className="size-5 shrink-0" aria-hidden />}
+            {s.label}{i < at && <span className="sr-only"> (done)</span>}
+          </li>
+        ))}
+      </ol>
+      <p className="mt-3 text-base">{note}</p>
+    </div>
+  );
+}
+
 export function ReportDetails({ reportId, filterValue, onFilterChange, inline = false }: { reportId: string; filterValue?: string; onFilterChange: (filter: string) => void; inline?: boolean }) {
   const queryClient = useQueryClient();
   const Heading = inline ? "h2" : "h1";
@@ -77,12 +115,13 @@ export function ReportDetails({ reportId, filterValue, onFilterChange, inline = 
 
   const { data: report } = useSuspenseQuery({
     ...reportQuery(reportId),
-    refetchInterval: (q) => (q.state.data?.status === "processing" ? 3000 : false),
+    refetchInterval: (q) => (q.state.data && (q.state.data.status === "processing" || q.state.data.status === "uploaded" || explanationsLoading(q.state.data.summary)) ? 2000 : false),
   });
-  const processing = report.status === "processing";
+  const processing = report.status === "processing" || (report.status === "uploaded" && !!report.file_path);
+  const explaining = report.status === "done" && explanationsLoading(report.summary);
   const { data: results } = useSuspenseQuery({
     ...resultsQuery(reportId),
-    refetchInterval: processing ? 3000 : false,
+    refetchInterval: processing || explaining ? 2000 : false,
   });
 
   const { data: history } = useSuspenseQuery({ ...historyQuery, refetchInterval: processing ? 3000 : false });
@@ -141,15 +180,8 @@ export function ReportDetails({ reportId, filterValue, onFilterChange, inline = 
         })}
       </div>
 
-      {processing && (
-        <div role="status" className="flex items-center gap-3 rounded-xl border border-border bg-accent p-4 text-accent-foreground">
-          <Loader2 className="size-5 shrink-0 animate-spin" aria-hidden />
-          <div>
-            <p className="font-medium">Analysing your report…</p>
-            <p className="text-base">This usually takes a minute. This page updates automatically.</p>
-          </div>
-        </div>
-      )}
+      {processing && <ProgressSteps current={progressStep(report.summary)} note="Your results appear as soon as the ranges are checked. This page updates automatically." />}
+      {explaining && <ProgressSteps current="explaining" note="Your results are ready. Explanations fill in as they're written." />}
 
       {report.status === "failed" && (
         <div role="alert" className="flex flex-col gap-3 rounded-xl border border-destructive/30 bg-destructive/5 p-4 sm:flex-row sm:items-center sm:justify-between">
@@ -196,7 +228,7 @@ export function ReportDetails({ reportId, filterValue, onFilterChange, inline = 
           return <>
             <SourceSnippet raw={r.value_raw} />
             {previous && <p className="text-base text-muted-foreground">{previous}</p>}
-            <Explanation explanation={r.explanation} />
+            <Explanation explanation={r.explanation} resultId={r.id} reportId={reportId} />
           </>;
         }} />
       )}

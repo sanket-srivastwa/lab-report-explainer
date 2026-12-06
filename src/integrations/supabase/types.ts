@@ -158,6 +158,25 @@ export type Database = {
         }
         Relationships: []
       }
+      test_knowledge: {
+        Row: {
+          created_at: string
+          test_key: string
+          what_it_measures: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          test_key: string
+          what_it_measures: string
+        }
+        Update: {
+          created_at?: string
+          test_key?: string
+          what_it_measures?: string
+        }
+        Relationships: []
+      }
     }
     Views: {
       [_ in never]: never

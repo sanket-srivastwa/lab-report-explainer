@@ -1,14 +1,14 @@
 import { z } from "zod";
 
-const explanation = z.object({ what_it_measures: z.string(), meaning: z.string(), possible_factors: z.string(), lifestyle_tips: z.string(), talk_to_doctor: z.string() });
+/** Compact extraction contract: only the fields status and trend rules need (explanations are generated separately). */
 export const extractedReportSchema = z.object({
   lab_name: z.string().nullable(), report_date: z.string().nullable(),
   results: z.array(z.object({
     test_name: z.string().min(1), test_key: z.string().min(1), value_raw: z.string(),
     value_numeric: z.number().nullable(), unit: z.string().nullable(),
     ref_low: z.number().nullable(), ref_high: z.number().nullable(),
-    confidence: z.number().min(0).max(1), critical_flag: z.boolean(), explanation,
-  })).min(1),
+    confidence: z.number().min(0).max(1), critical_flag: z.boolean(),
+  })),
 });
 export type ExtractedResult = z.infer<typeof extractedReportSchema>["results"][number];
 export type PreviousResult = { test_key: string | null; value_numeric: number | null; value_raw: string | null; unit: string | null; date: string };

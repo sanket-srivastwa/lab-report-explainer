@@ -6,7 +6,7 @@ import { useState } from "react";
 import { ArrowLeft, FileUp, Loader2, Lock } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
-import { validatePdf } from "@/lib/upload-rules";
+import { sha256Hex, validatePageCount, validatePdf } from "@/lib/upload-rules";
 import { Input } from "@/components/ui/input";
 import { RECORD_TYPES, RECORD_TYPE_LABEL, type RecordType } from "@/lib/records";
 
@@ -30,6 +30,9 @@ function UploadPage() {
   const queryClient = useQueryClient();
   const [file, setFile] = useState<File | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [checking, setChecking] = useState(false);
+  const [hash, setHash] = useState<string | null>(null);
+  const [duplicate, setDuplicate] = useState<{ id: string; label: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [analysing, setAnalysing] = useState(false);
   const [title, setTitle] = useState("");
@@ -37,12 +40,30 @@ function UploadPage() {
   const [reportDate, setReportDate] = useState("");
   const process = useServerFn(processReport);
 
-  function pick(f: File | undefined) {
+  async function pick(f: File | undefined) {
     setError(null);
+    setDuplicate(null);
+    setHash(null);
     if (!f) return setFile(null);
     const problem = validatePdf(f);
     if (problem) { setFile(null); setError(problem); return; }
-    setFile(f);
+    setChecking(true);
+    try {
+      const buffer = await f.arrayBuffer();
+      const { PDFDocument } = await import("pdf-lib");
+      let pages: number;
+      try { pages = (await PDFDocument.load(buffer, { ignoreEncryption: true, updateMetadata: false })).getPageCount(); }
+      catch { setFile(null); setError("This PDF couldn't be opened. Please choose another file."); return; }
+      const tooMany = validatePageCount(pages);
+      if (tooMany) { setFile(null); setError(tooMany); return; }
+      const digest = await sha256Hex(buffer);
+      setHash(digest);
+      const { data: match } = await supabase.from("reports").select("id, title, lab_name, report_date")
+        .eq("status", "done").eq("record_type", "lab_report").eq("summary->>file_hash", digest)
+        .order("created_at", { ascending: false }).limit(1).maybeSingle();
+      if (match) setDuplicate({ id: match.id, label: match.title || match.lab_name || (match.report_date ? new Date(match.report_date).toLocaleDateString(undefined, { dateStyle: "medium" }) : "an earlier report") });
+      setFile(f);
+    } finally { setChecking(false); }
   }
 
   async function handleUpload() {
@@ -51,7 +72,9 @@ function UploadPage() {
     setError(null);
     try {
       const path = `${user.id}/${crypto.randomUUID()}.pdf`;
+      const uploadStart = performance.now();
       const { error: upErr } = await supabase.storage.from("reports").upload(path, file, { contentType: "application/pdf" });
+      console.info("[report-timing]", JSON.stringify({ stage: "file_upload", ms: Math.round(performance.now() - uploadStart), hash }));
       if (upErr) throw new Error("The file could not be uploaded. Please try again.");
 
       const { data: report, error: insErr } = await supabase
@@ -61,14 +84,13 @@ function UploadPage() {
         .single();
       if (insErr || !report) throw new Error("The report could not be saved. Please try again.");
 
-      // Analysis is performed directly; the saved report retains any failure details.
+      // Analysis runs in the background; the details page shows its progress and any failure.
       if (recordType === "lab_report") {
         setAnalysing(true);
-        try {
-          await process({ data: { report_id: report.id, file_path: path } });
-        } catch {
-          // ignore
-        }
+        const refresh = () => {
+          for (const key of [["reports"], ["records"], ["report", report.id], ["results", report.id], ["report-display-history"], ["trend-points"]]) void queryClient.invalidateQueries({ queryKey: key });
+        };
+        process({ data: { report_id: report.id, file_path: path } }).catch(() => undefined).finally(refresh);
       }
 
       await queryClient.invalidateQueries({ queryKey: ["reports"] });
@@ -108,7 +130,7 @@ function UploadPage() {
           className="sr-only"
           aria-label="Lab report PDF"
           disabled={busy}
-          onChange={(e) => pick(e.target.files?.[0])}
+          onChange={(e) => { void pick(e.target.files?.[0]); }}
         />
       </label>
 
@@ -130,9 +152,22 @@ function UploadPage() {
         </label>
       </div>
 
+      {checking && <p role="status" className="flex items-center gap-2 text-base text-muted-foreground"><Loader2 className="size-4 animate-spin" aria-hidden /> Checking your file…</p>}
+
+      {duplicate && (
+        <div role="status" className="space-y-3 rounded-2xl border border-border bg-accent p-4 text-accent-foreground">
+          <p className="font-medium">You've uploaded this file before ({duplicate.label}).</p>
+          <p className="text-base">You can open the results from that upload instead of reading it again.</p>
+          <div className="flex flex-col gap-2 sm:flex-row">
+            <Button asChild><Link to="/reports/$reportId" params={{ reportId: duplicate.id }}>Use previous results</Link></Button>
+            <Button variant="outline" onClick={() => setDuplicate(null)}>Analyse again</Button>
+          </div>
+        </div>
+      )}
+
       {error && <p role="alert" className="rounded-md bg-destructive/10 px-3 py-2 text-base text-destructive">{error}</p>}
 
-      <Button className="w-full" disabled={!file || busy} onClick={handleUpload}>
+      <Button className="w-full" disabled={!file || busy || checking || !!duplicate} onClick={handleUpload}>
         {busy ? <><Loader2 className="size-4 animate-spin" /> {analysing ? "Analysing…" : "Uploading…"}</> : "Upload report"}
       </Button>
     </div>
