@@ -8,6 +8,7 @@ import { findConnectedClusters, type ClusterMatch } from "@/lib/clinical-cluster
 import { RECORD_KIND_LABEL, type RecordEvent } from "@/lib/clinical-records";
 import { buildSeries, monthLabel, persistentFindings, type Series } from "@/lib/longitudinal";
 import type { TrendRow } from "@/lib/trends-presentation";
+import { groupIntoPanels, type PanelTest } from "@/lib/test-panels";
 
 export const healthPictureSchema = z.object({
   headline: z.string(),
@@ -20,12 +21,14 @@ export const healthPictureSchema = z.object({
     evidence_against: z.array(z.string()),
     what_would_confirm: z.string(),
   })),
-  tests_to_upload: z.array(z.object({ test: z.string(), reason: z.string(), cluster_id: z.string().nullable() })),
+  tests_to_upload: z.array(z.object({ test: z.string(), reason: z.string(), cluster_id: z.string().nullable(), kind: z.enum(["lab", "imaging", "procedure"]).optional(), includes: z.array(z.string()).optional() })),
   questions_for_doctor: z.array(z.string()),
   seek_care_sooner_if: z.array(z.string()),
 });
 export type HealthPictureAi = z.infer<typeof healthPictureSchema>;
-export type HealthPicture = HealthPictureAi & {
+export type HealthPicture = Omit<HealthPictureAi, "tests_to_upload"> & {
+  /** Grouped into the panels a doctor orders (CBC, Iron studies…) plus any scans or procedures. */
+  tests_to_upload: PanelTest[];
   urgent: { test: string; date: string }[];
   specialists: { cluster_id: string; title: string; specialist: string }[];
   generated_at: string;
@@ -55,6 +58,7 @@ export const MAX_EXTRA_TESTS = 3;
  * MAX_EXTRA_TESTS more from the AI, and drops anything that breaks the wording rules.
  */
 export function sanitizeHealthPicture(raw: HealthPictureAi, clusters: ClusterMatch[], extra: Omit<HealthPicture, keyof HealthPictureAi>): HealthPicture {
+  // Code-found tests come first so they always appear; groupIntoPanels then folds single tests into panels.
   const fromCode = clusters.flatMap(c => [
     ...c.missing.map(t => ({ test: t.label, cluster_id: c.id, why: `Not on file yet; it helps explain the ${c.title.toLowerCase()} results.` })),
     ...c.outdated.map(t => ({ test: t.label, cluster_id: c.id, why: `Last checked ${monthLabel(t.last_date)}; a newer result would help.` })),
@@ -62,10 +66,14 @@ export function sanitizeHealthPicture(raw: HealthPictureAi, clusters: ClusterMat
   const same = (a: string, b: string) => a.toLowerCase().replace(/[^a-z0-9]/g, "") === b.toLowerCase().replace(/[^a-z0-9]/g, "");
   const tests = fromCode.map(t => {
     const ai = raw.tests_to_upload.find(x => same(x.test, t.test));
-    return { test: t.test, cluster_id: t.cluster_id, reason: cleanHealthText(ai?.reason) ?? t.why };
+    return { test: t.test, reason: cleanHealthText(ai?.reason) ?? t.why };
   });
-  const extras = raw.tests_to_upload.filter(x => !fromCode.some(t => same(t.test, x.test))).slice(0, MAX_EXTRA_TESTS)
-    .flatMap(x => { const r = cleanHealthText(x.reason); const t = cleanHealthText(x.test); return r && t ? [{ test: t, reason: r, cluster_id: x.cluster_id }] : []; });
+  const extras = raw.tests_to_upload.filter(x => !fromCode.some(t => same(t.test, x.test))).slice(0, MAX_EXTRA_TESTS + 3)
+    .flatMap(x => { const r = cleanHealthText(x.reason); const t = cleanHealthText(x.test); return r && t ? [{ test: t, reason: r, kind: x.kind, includes: cleanList(x.includes ?? []) }] : []; });
+  const codePanels = groupIntoPanels(tests);
+  // AI panels that repeat a code panel (e.g. "CBC") merge into it; at most MAX_EXTRA_TESTS new items are added.
+  const merged = groupIntoPanels([...tests, ...extras]);
+  const grouped = [...merged.slice(0, codePanels.length), ...merged.slice(codePanels.length, codePanels.length + MAX_EXTRA_TESTS)];
   const ids = new Set(clusters.map(c => c.id));
   return {
     headline: cleanHealthText(raw.headline) ?? "Here is how your results connect across your reports.",
@@ -78,7 +86,7 @@ export function sanitizeHealthPicture(raw: HealthPictureAi, clusters: ClusterMat
       const evidence_for = cleanList(c.evidence_for);
       return title && evidence_for.length ? [{ ...c, title, evidence_for, evidence_against: cleanList(c.evidence_against), what_would_confirm: cleanHealthText(c.what_would_confirm) ?? "", cluster_ids: c.cluster_ids.filter(id => ids.has(id)) }] : [];
     }),
-    tests_to_upload: [...tests, ...extras],
+    tests_to_upload: grouped,
     questions_for_doctor: cleanList(raw.questions_for_doctor),
     seek_care_sooner_if: cleanList(raw.seek_care_sooner_if),
     ...extra,

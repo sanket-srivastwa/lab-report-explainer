@@ -55,3 +55,10 @@ export async function loadFocusReport(supabase: SupabaseClient<Database>, userId
   }
   return { status: report.status, summary: { id: report.id, is_lab: isLab, label, date: report.report_date, abnormal: abnormal.slice(0, 25), impression } };
 }
+
+/** The signed-in user's health profile, read fresh with their own token (metadata in the JWT can be stale). */
+export async function loadProfile(supabase: SupabaseClient<Database>) {
+  const { readProfile, profilePayload } = await import("@/lib/patient-profile");
+  const { data } = await supabase.auth.getUser();
+  return profilePayload(readProfile(data.user?.user_metadata));
+}

@@ -13,7 +13,7 @@ export const generateHealthPicture = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }): Promise<GenerateHealthPictureResult> => {
     const { supabase, userId } = context;
-    const { loadHealthData } = await import("@/lib/health-data.server");
+    const { loadHealthData, loadProfile } = await import("@/lib/health-data.server");
     const { generateHealthPictureJson } = await import("@/lib/health-picture.server");
     let data;
     try { data = await loadHealthData(supabase, userId); }
@@ -21,7 +21,8 @@ export const generateHealthPicture = createServerFn({ method: "POST" })
     if (!data.rows.length && !data.events.length) return { ok: false, error: "Upload a report to build your health picture." };
     const { payload, clusters, urgent, reportCount } = healthPicturePayload(data.rows, data.events);
     try {
-      const raw = await generateHealthPictureJson(payload);
+      const patient = await loadProfile(supabase).catch(() => null);
+      const raw = await generateHealthPictureJson({ patient, ...payload });
       const specialists = clusters.map(c => ({ cluster_id: c.id, title: c.title, specialist: c.specialist }));
       return { ok: true, picture: sanitizeHealthPicture(raw, clusters, { urgent, specialists, generated_at: new Date().toISOString(), report_count: reportCount }) };
     } catch (e) {

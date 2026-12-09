@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { reportsQuery } from "@/lib/reports-query";
+import { profileLines, readProfile } from "@/lib/patient-profile";
 import { SymptomChecker } from "@/components/symptom-checker";
 
 export const Route = createFileRoute("/_authenticated/symptoms")({
@@ -19,8 +20,9 @@ export const Route = createFileRoute("/_authenticated/symptoms")({
 });
 function Page() {
   const { from, report } = Route.useSearch();
+  const { user } = Route.useRouteContext();
   const { data: reports } = useQuery(reportsQuery);
   // Until the list loads, assume there are reports so nobody sees the wrong intro flash.
   const hasReports = reports ? reports.some(r => r.status === "done") : true;
-  return <SymptomChecker key={report ?? "none"} fromReports={from === "insights"} reportId={report} hasReports={hasReports} />;
+  return <SymptomChecker key={report ?? "none"} fromReports={from === "insights"} reportId={report} hasReports={hasReports} about={profileLines(readProfile(user.user_metadata))} />;
 }

@@ -93,9 +93,12 @@ describe("health picture", () => {
     expect(out.connected_findings.map(f => f.cluster_id)).toEqual(["anaemia"]);
     expect(out.likely_causes).toHaveLength(5);
     expect(out.likely_causes[0]!.cluster_ids).toEqual(["anaemia"]);
-    const b12 = out.tests_to_upload.find(t => t.test === "Vitamin B12");
+    const b12 = out.tests_to_upload.find(t => t.name === "Vitamin B12");
     expect(b12?.reason).toBe("Low B12 can also lower haemoglobin.");
     expect(out.tests_to_upload.filter(t => t.reason === "Helps separate causes.")).toHaveLength(3);
-    expect(out.tests_to_upload.some(t => t.test === "Folate")).toBe(true);
+    expect(out.tests_to_upload.some(t => t.name === "Folate (folic acid)")).toBe(true);
+    // Single missing parameters are prescribed as the panel a doctor orders.
+    expect(out.tests_to_upload.find(t => t.name === "Iron studies")?.includes).toEqual(expect.arrayContaining(["Serum iron", "TIBC"]));
+    expect(out.tests_to_upload.some(t => t.name === "Ferritin" || t.name === "MCV (red cell size)")).toBe(false);
   });
 });

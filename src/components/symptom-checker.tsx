@@ -1,12 +1,15 @@
 import { useEffect, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
-import { AlertTriangle, ArrowDown, ArrowLeft, ArrowUp, ClipboardList, FileText, FlaskConical, Info, Link2, Loader2, Minus, Phone, Printer, RotateCcw, Sparkles, Stethoscope, Upload } from "lucide-react";
+import { AlertTriangle, ArrowDown, ArrowLeft, ArrowUp, ClipboardList, FileText, FlaskConical, Info, Loader2, Minus, Phone, Printer, RotateCcw, Sparkles, Stethoscope, Upload } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { nextQuestion } from "@/lib/symptom-checker.functions";
 import { STATUS_STYLE } from "@/components/status-badge";
-import { EMERGENCY_SIGNS, insightFor, MAX_COMPLAINT, MAX_QUESTIONS, redFlagsInText, type EmergencySign, type FocusItem, type InterviewAnswer, type InterviewStep } from "@/lib/symptom-checker";
+import { TestPanelList } from "@/components/test-panel-list";
+import type { profileLines } from "@/lib/patient-profile";
+import { AboutYou } from "@/components/about-you-summary";
+import { EMERGENCY_SIGNS, insightFor, MAX_COMPLAINT, MAX_QUESTIONS, redFlagsInText, type EmergencySign, type AgendaItem, type FocusItem, type InterviewAnswer, type InterviewStep } from "@/lib/symptom-checker";
 
 type QuestionStep = Extract<InterviewStep, { kind: "question" }>;
 type DoneStep = Extract<InterviewStep, { kind: "done" }>;
@@ -24,7 +27,7 @@ type State = {
 const INITIAL: State = { phase: "intro", complaint: null, focusReportId: null, emergency: [], turns: [], done: null, urgent: [] };
 const startFor = (reportId?: string): State => reportId ? { ...INITIAL, phase: "screen", focusReportId: reportId } : INITIAL;
 export const WAIT_MS = 3000;
-const STORAGE_KEY = "symptom-check-v1";
+const STORAGE_KEY = "symptom-check-v2";
 const load = (): State | null => { try { const raw = sessionStorage.getItem(STORAGE_KEY); return raw ? JSON.parse(raw) as State : null; } catch { return null; } };
 const save = (s: State) => { try { sessionStorage.setItem(STORAGE_KEY, JSON.stringify(s)); } catch { /* private mode: progress is kept in memory only */ } };
 const clear = () => { try { sessionStorage.removeItem(STORAGE_KEY); } catch { /* ignore */ } };
@@ -36,7 +39,7 @@ const STRENGTH_LABEL = { strong: "Strong evidence", moderate: "Moderate evidence
  * reportId: start right after an upload; questions begin with that report's out-of-range values.
  * hasReports: false hides "Start from my reports" (symptoms-only check that ends with tests to get).
  */
-export function SymptomChecker({ fromReports = false, reportId, hasReports = true }: { fromReports?: boolean; reportId?: string | undefined; hasReports?: boolean }) {
+export function SymptomChecker({ fromReports = false, reportId, hasReports = true, about = [] }: { fromReports?: boolean; reportId?: string | undefined; hasReports?: boolean; about?: ReturnType<typeof profileLines> }) {
   const [state, setState] = useState<State>(() => startFor(reportId));
   const [restored, setRestored] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -94,7 +97,7 @@ export function SymptomChecker({ fromReports = false, reportId, hasReports = tru
   }
   function answer(text: string, note: string) {
     if (!current || current.answer || loading) return;
-    const a: InterviewAnswer = { question: current.step.text, answer: text, ...(note.trim() ? { note: note.trim().slice(0, 300) } : {}) };
+    const a: InterviewAnswer = { question: current.step.text, answer: text, ...(note.trim() ? { note: note.trim().slice(0, 300) } : {}), ...(current.step.about ? { about: current.step.about.item } : {}) };
     void advance({ ...state, turns: [...state.turns.slice(0, -1), { ...current, answer: a }] });
   }
   function back() {
@@ -132,7 +135,7 @@ export function SymptomChecker({ fromReports = false, reportId, hasReports = tru
 
     {state.phase === "interview" && <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_300px]">
       <div className="space-y-4">
-        <Progress answered={answers.length} />
+        <Progress answered={answers.length} step={current && !current.answer ? current.step : undefined} />
         {current && !current.answer ? <QuestionCard key={state.turns.length} step={current.step} number={state.turns.length} onAnswer={answer} onBack={back} disabled={loading} />
           : loading ? <Card><p role="status" className="flex items-center gap-2 text-muted-foreground"><Loader2 className="size-4 animate-spin" aria-hidden />{answers.length ? "Thinking about your answer…" : "Reading your reports to choose the first question…"}</p></Card>
           : !error ? <Card className="flex items-center justify-between gap-3"><p>Pick up where you left off.</p><Button onClick={retry}>Continue</Button></Card> : null}
@@ -142,7 +145,7 @@ export function SymptomChecker({ fromReports = false, reportId, hasReports = tru
       <Thinking causes={working} />
     </div>}
 
-    {state.phase === "done" && state.done && <Result step={state.done} answers={answers} complaint={state.complaint} onBack={back} />}
+    {state.phase === "done" && state.done && <Result step={state.done} answers={answers} complaint={state.complaint} onBack={back} about={about} />}
     <p className="border-t border-border pt-4 text-sm text-muted-foreground">This check suggests likely causes to discuss with a doctor. It is not a diagnosis and does not replace an examination. If you feel very unwell, seek urgent care.</p>
   </div>;
 }
@@ -195,11 +198,22 @@ function Urgent({ signs, onBack }: { signs: EmergencySign[]; onBack: () => void 
   </div>;
 }
 
-function Progress({ answered }: { answered: number }) {
+function Progress({ answered, step }: { answered: number; step?: QuestionStep | undefined }) {
   const pct = Math.min(100, Math.round((answered / MAX_QUESTIONS) * 100));
-  return <div className="space-y-1"><div className="flex justify-between text-sm text-muted-foreground"><span>{answered} answered</span><span>Usually 6–10 questions</span></div>
+  const value = step?.agenda_index != null && step.agenda_total > 0 ? `Result ${step.agenda_index + 1} of ${step.agenda_total} from your reports` : "Usually 8–12 questions";
+  return <div className="space-y-1"><div className="flex justify-between gap-3 text-sm text-muted-foreground"><span>{answered} answered</span><span>{value}</span></div>
     <div className="h-2 overflow-hidden rounded-full bg-muted" role="progressbar" aria-valuemin={0} aria-valuemax={MAX_QUESTIONS} aria-valuenow={answered} aria-label="Questions answered"><div className="h-full rounded-full bg-primary transition-all" style={{ width: `${pct}%` }} /></div>
   </div>;
+}
+
+/** Which report value a question is about; built from code data, never from AI text. */
+function AboutChip({ item }: { item: AgendaItem }) {
+  const style = item.critical ? STATUS_STYLE.red : STATUS_STYLE.yellow;
+  const Icon = item.direction === "low" ? ArrowDown : item.direction === "high" ? ArrowUp : AlertTriangle;
+  const dir = item.direction === "low" ? "below range" : item.direction === "high" ? "above range" : "abnormal";
+  return <span className={`inline-flex max-w-full items-center gap-1 rounded-full border px-2.5 py-0.5 text-sm font-medium ${style}`}>
+    <Icon className="size-3.5 shrink-0" aria-hidden /><span className="truncate">About your {item.item}{item.value ? ` · ${item.value}${item.unit ? ` ${item.unit}` : ""}` : ""}, {dir}</span>
+  </span>;
 }
 
 function QuestionCard({ step, number, onAnswer, onBack, disabled }: { step: QuestionStep; number: number; onAnswer: (answer: string, note: string) => void; onBack: () => void; disabled: boolean }) {
@@ -208,9 +222,10 @@ function QuestionCard({ step, number, onAnswer, onBack, disabled }: { step: Ques
   const [more, setMore] = useState(false);
   return <Card className="space-y-5">
     <div className="space-y-2">
-      <p className="text-sm font-medium text-primary">Question {number}</p>
+      <div className="flex flex-wrap items-center gap-2"><p className="text-sm font-medium text-primary">Question {number}</p>{step.about && <AboutChip item={step.about} />}</div>
       <h2 className="text-2xl font-semibold leading-snug">{step.text}</h2>
-      {step.why_asking && <div><button type="button" className="inline-flex items-center gap-1 text-sm text-muted-foreground underline-offset-2 hover:underline" aria-expanded={why} onClick={() => setWhy(v => !v)}><Info className="size-4" aria-hidden />Why we're asking</button>{why && <p className="mt-1 text-sm text-muted-foreground">{step.why_asking}</p>}</div>}
+      {step.why_asking && (step.about ? <p className="flex gap-1.5 text-muted-foreground"><Info className="mt-1 size-4 shrink-0" aria-hidden />{step.why_asking}</p>
+        : <div><button type="button" className="inline-flex items-center gap-1 text-sm text-muted-foreground underline-offset-2 hover:underline" aria-expanded={why} onClick={() => setWhy(v => !v)}><Info className="size-4" aria-hidden />Why we're asking</button>{why && <p className="mt-1 text-sm text-muted-foreground">{step.why_asking}</p>}</div>)}
     </div>
     <div role="group" aria-label="Your answer" className="grid gap-2 sm:grid-cols-2">
       {step.options.map(o => <Button key={o} variant={o === "Not sure" ? "ghost" : "outline"} size="lg" className="h-auto min-h-12 justify-start whitespace-normal py-3 text-left text-base" disabled={disabled} onClick={() => onAnswer(o, note)}>{o}</Button>)}
@@ -251,7 +266,7 @@ function ErrorBox({ message, onRetry, onBack }: { message: string; onRetry: () =
 const DIRECTION_LABEL: Record<FocusItem["direction"], string> = { low: "Below range", high: "Above range", abnormal: "Reported as abnormal" };
 
 /** The combined analysis: report values (from code) read together with the patient's answers. */
-function Result({ step, answers, complaint, onBack }: { step: DoneStep; answers: InterviewAnswer[]; complaint: string | null; onBack: () => void }) {
+function Result({ step, answers, complaint, onBack, about }: { step: DoneStep; answers: InterviewAnswer[]; complaint: string | null; onBack: () => void; about: ReturnType<typeof profileLines> }) {
   const r = step.result;
   const focus = step.focus;
   const symptomsOnly = !focus;
@@ -259,7 +274,7 @@ function Result({ step, answers, complaint, onBack }: { step: DoneStep; answers:
 
   const tests = r.tests_to_upload.length > 0 && <section className="space-y-3"><h2 className="flex items-center gap-2 text-xl font-semibold"><FlaskConical className="size-5 text-primary" aria-hidden />{symptomsOnly ? "Tests to get done" : "Tests that would settle it"}</h2>
     {symptomsOnly && <p className="text-sm text-muted-foreground">These tests would help find the cause. Get them done and upload the reports here for a fuller analysis.</p>}
-    <ul className="grid gap-3 md:grid-cols-2">{r.tests_to_upload.map(t => <li key={t.test} className="flex items-start justify-between gap-3 rounded-lg border border-dashed border-primary/40 bg-card p-4"><div className="flex gap-3"><Link2 className="mt-0.5 size-5 shrink-0 text-primary" aria-hidden /><div><p className="font-medium">{t.test}</p><p className="text-muted-foreground">{t.reason}</p></div></div><Button asChild size="sm" variant="outline" className="shrink-0 print:hidden"><Link to="/upload"><Upload aria-hidden />Upload</Link></Button></li>)}</ul></section>;
+    <TestPanelList tests={r.tests_to_upload} /></section>;
 
   return <div className="space-y-6">
     <Card className="space-y-2">
@@ -267,6 +282,7 @@ function Result({ step, answers, complaint, onBack }: { step: DoneStep; answers:
       <p className="text-lg font-medium">{r.summary}</p>
       {complaint && <p className="text-sm text-muted-foreground">You started with: “{complaint}”</p>}
     </Card>
+    {about.length > 0 && <AboutYou lines={about} />}
 
     {symptomsOnly && tests}
 

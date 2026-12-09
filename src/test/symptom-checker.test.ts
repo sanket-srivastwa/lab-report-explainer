@@ -73,9 +73,9 @@ describe("report-focused interview", () => {
     expect(interviewInputSchema.safeParse({ complaint: null, emergency: [], answers: [], focus_report_id: "../other" }).success).toBe(false);
   });
   it("gives reports with many abnormal values a few more questions", () => {
-    expect(maxQuestions(0)).toBe(MAX_QUESTIONS);
-    expect(maxQuestions(4)).toBe(MAX_QUESTIONS);
-    expect(maxQuestions(5)).toBe(MAX_QUESTIONS_EXTENDED);
+    expect(maxQuestions(0)).toBe(10);
+    expect(maxQuestions(5)).toBe(12);
+    expect(maxQuestions(7)).toBe(MAX_QUESTIONS_EXTENDED);
   });
   it("keeps asking up to the raised cap and finishes at it", () => {
     const ask: InterviewStepAi = { done: false, question: { text: "Do you feel cold when others don't?", why_asking: "Helps with the thyroid result.", answer_type: "yes_no", options: [] }, working_causes: [], result: null };

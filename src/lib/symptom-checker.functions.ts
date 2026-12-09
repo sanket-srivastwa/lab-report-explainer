@@ -1,6 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
-import { interviewInputSchema, maxQuestions, sanitizeStep, urgentSigns, type FocusSummary, type InterviewStep } from "@/lib/symptom-checker";
+import { buildAgenda, currentTarget, interviewInputSchema, maxQuestions, sanitizeStep, urgentSigns, type AgendaItem, type FocusSummary, type InterviewStep } from "@/lib/symptom-checker";
+import { unsuitableQuestion } from "@/lib/patient-profile";
 
 /** waiting: the report is still being read (ask again shortly); report_failed: it could not be read (continue with symptoms only). */
 export type NextQuestionResult = { ok: true; step: InterviewStep } | { ok: false; error: string; waiting?: boolean; report_failed?: boolean };
@@ -17,7 +18,7 @@ export const nextQuestion = createServerFn({ method: "POST" })
     const signs = urgentSigns(data);
     if (signs.length) return { ok: true, step: { kind: "urgent", signs } };
     const { supabase, userId } = context;
-    const { loadHealthData, loadFocusReport } = await import("@/lib/health-data.server");
+    const { loadHealthData, loadFocusReport, loadProfile } = await import("@/lib/health-data.server");
     const { healthPicturePayload } = await import("@/lib/health-picture");
     const { generateInterviewStep } = await import("@/lib/symptom-checker.server");
     let focus: FocusSummary | null = null;
@@ -28,19 +29,35 @@ export const nextQuestion = createServerFn({ method: "POST" })
       if (loaded.status !== "done") return { ok: false, error: "We couldn't read this report, so we can't use it for the questions.", report_failed: true };
       focus = loaded.summary;
     }
-    const cap = maxQuestions(focus?.abnormal.length ?? 0);
     let reports: unknown = null;
+    let agenda: AgendaItem[] = [];
     try {
       const { rows, events } = await loadHealthData(supabase, userId);
-      if (rows.length || events.length) reports = healthPicturePayload(rows, events).payload;
+      const built = rows.length || events.length ? healthPicturePayload(rows, events) : null;
+      reports = built?.payload ?? null;
+      // Code decides which values the questions must cover, so they are always tied to the reports.
+      agenda = buildAgenda({ focus, clusters: built?.clusters ?? [], series: built?.series ?? [] });
     } catch (e) {
       return { ok: false, error: e instanceof Error ? e.message : "Could not load your reports." };
     }
     if (!reports && !focus && !data.complaint) return { ok: false, error: "Tell us what's bothering you, or upload a report first." };
+    const cap = maxQuestions(agenda.length);
+    const target = currentTarget(agenda, data.answers);
     try {
-      const focus_report = focus && { type: focus.is_lab ? "lab report" : focus.label, date: focus.date, out_of_range_or_abnormal: focus.abnormal, impression: focus.impression };
-      const raw = await generateInterviewStep({ focus_report, reports, complaint: data.complaint, answers: data.answers, question_limit: cap, must_finish: data.answers.length >= cap });
-      return { ok: true, step: sanitizeStep(raw, data.answers.length, cap, focus) };
+      const profile = await loadProfile(supabase).catch(() => null);
+      const focus_report = focus && { type: focus.is_lab ? "lab report" : focus.label, date: focus.date, impression: focus.impression };
+      const payload = {
+        patient: profile, focus_report,
+        agenda: agenda.map(({ item, value, unit, range, direction, critical, history }) => ({ item, value, unit, range, direction, critical, history })),
+        current_target: target && { item: target.item, value: target.value, unit: target.unit, range: target.range, direction: target.direction, history: target.history },
+        reports, complaint: data.complaint, answers: data.answers, question_limit: cap, must_finish: data.answers.length >= cap,
+      };
+      let raw = await generateInterviewStep(payload);
+      // One retry when the question doesn't suit the patient (e.g. periods for a man).
+      if (!raw.done && raw.question && unsuitableQuestion(raw.question.text, profile)) {
+        raw = await generateInterviewStep({ ...payload, avoid: `Do not ask: "${raw.question.text}". It does not apply to this patient (sex ${profile?.sex}, age ${profile?.age_years}).` });
+      }
+      return { ok: true, step: sanitizeStep(raw, data.answers.length, cap, focus, { agenda, target, profile }) };
     } catch (e) {
       console.error("Symptom interview step failed", e instanceof Error ? e.message : String(e));
       return { ok: false, error: "We couldn't prepare the next question. Please try again." };

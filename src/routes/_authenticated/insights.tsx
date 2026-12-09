@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { InsightsPage, InsightsError, InsightsNotFound, InsightsViewTabs } from "@/components/insights-page";
 import { HealthPicturePage } from "@/components/health-picture";
+import { profileLines, readProfile } from "@/lib/patient-profile";
 import { trendsQuery } from "@/lib/trends-query";
 import { healthRecordsQuery } from "@/lib/health-records-query";
 import { ReportsLoading } from "@/components/reports-loading";
@@ -30,8 +31,9 @@ export const Route = createFileRoute("/_authenticated/insights")({
   component: Page,
 });
 function Page() {
+  const { user } = Route.useRouteContext();
   const { section = "explanations", view } = Route.useSearch();
   const navigate = Route.useNavigate();
-  if (view !== "report") return <div className="space-y-6"><InsightsViewTabs active="all" /><HealthPicturePage /></div>;
+  if (view !== "report") return <div className="space-y-6"><InsightsViewTabs active="all" /><HealthPicturePage about={profileLines(readProfile(user.user_metadata))} /></div>;
   return <div className="space-y-6"><InsightsViewTabs active="report" /><InsightsPage section={section} onSectionChange={section => { void navigate({ search: { section, view }, replace: true }); }} onReportChange={reportId => { void navigate({ to: "/insights/$reportId", params: { reportId }, search: { section } }); }} /></div>;
 }

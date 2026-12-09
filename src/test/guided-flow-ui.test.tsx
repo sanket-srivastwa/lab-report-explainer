@@ -9,7 +9,7 @@ import { SymptomChecker } from "@/components/symptom-checker";
 
 const REPORT = "3f1c2a54-7b8e-4c2d-9a10-2b3c4d5e6f70";
 const question = (text: string) => ({ ok: true, step: { kind: "question", text, why_asking: "", answer_type: "yes_no", options: ["Yes", "No", "Sometimes", "Not sure"], working_causes: [] } });
-const result = (focus: unknown, tests = [{ test: "Serum ferritin", reason: "Shows iron stores." }]) => ({ ok: true, step: { kind: "done", working_causes: [], focus, result: {
+const result = (focus: unknown, tests = [{ name: "Iron studies", kind: "lab", reason: "Shows iron stores.", includes: ["Ferritin"] }]) => ({ ok: true, step: { kind: "done", working_causes: [], focus, result: {
   summary: "Your low haemoglobin and tiredness point toward iron deficiency.", value_insights: [{ item: "Haemoglobin", meaning: "Low haemoglobin fits with your breathlessness on stairs." }],
   likely_causes: [{ title: "Iron deficiency", strength: "moderate", evidence_for: ["Hb 10.4 g/dL."], evidence_against: [], what_would_confirm: "Iron studies." }],
   tests_to_upload: tests, specialist_to_consider: "General physician", seek_care_sooner_if: [] } } });
@@ -80,5 +80,20 @@ describe("Symptom check without any reports", () => {
     const headings = (await screen.findAllByRole("heading", { level: 2 })).map(h => h.textContent);
     expect(headings[0]).toBe("Tests to get done");
     expect(screen.queryByRole("heading", { name: "Your report at a glance" })).toBeNull();
+  });
+});
+
+describe("Questions tied to report values", () => {
+  it("shows which value the question is about, from code data", async () => {
+    const about = { item: "Haemoglobin", value: "12.4", unit: "g/dL", range: "12.5–15.5", direction: "low", critical: false, history: null };
+    ask.mockResolvedValueOnce({ ok: true, step: { kind: "question", text: "Do you get breathless on stairs?", why_asking: "Your haemoglobin is 12.4 g/dL, below range.", answer_type: "yes_no", options: ["Yes", "No"], working_causes: [], about, agenda_index: 0, agenda_total: 3 } })
+      .mockResolvedValueOnce(question("Next?"));
+    render(<SymptomChecker reportId={REPORT} />);
+    passScreen();
+    expect(await screen.findByText(/About your Haemoglobin · 12.4 g\/dL, below range/)).toBeInTheDocument();
+    expect(screen.getByText("Result 1 of 3 from your reports")).toBeInTheDocument();
+    expect(screen.getByText("Your haemoglobin is 12.4 g/dL, below range.")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Yes" }));
+    await waitFor(() => expect(ask).toHaveBeenLastCalledWith({ data: expect.objectContaining({ answers: [{ question: "Do you get breathless on stairs?", answer: "Yes", about: "Haemoglobin" }] }) }));
   });
 });

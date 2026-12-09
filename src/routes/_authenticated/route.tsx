@@ -3,13 +3,18 @@ import { useQueryClient } from "@tanstack/react-query";
 import { AccountMenu } from "@/components/account-menu";
 import { LogoMark } from "@/components/logo";
 import { MAIN_NAV } from "@/lib/nav";
+import { profileComplete } from "@/lib/patient-profile";
 import { supabase } from "@/integrations/supabase/client";
 
 export const Route = createFileRoute("/_authenticated")({
   ssr: false,
-  beforeLoad: async () => {
+  beforeLoad: async ({ location }) => {
     const { data } = await supabase.auth.getUser();
     if (!data.user) throw redirect({ to: "/auth" });
+    // Everyone fills in "About you" once (sex, date of birth, height, weight) before using the app.
+    if (!profileComplete(data.user.user_metadata) && location.pathname !== "/about-you" && location.pathname !== "/profile") {
+      throw redirect({ to: "/about-you", search: { redirect: location.href } });
+    }
     return { user: data.user };
   },
   component: AppLayout,
