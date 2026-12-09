@@ -115,11 +115,14 @@ describe("Answering in your own words", () => {
 });
 
 describe("Safety screen buttons", () => {
-  it("'None of these' goes on without the typed text", async () => {
-    ask.mockResolvedValueOnce(question("First?"));
+  it("typing a concern disables 'None of these' and enables 'Continue'", () => {
     render(<SymptomChecker reportId={REPORT} />);
+    const none = screen.getByRole("button", { name: "None of these" });
+    expect(none).toBeEnabled();
     fireEvent.change(screen.getByRole("textbox"), { target: { value: "Weakness" } });
-    passScreen();
-    await waitFor(() => expect(ask).toHaveBeenCalledWith({ data: expect.objectContaining({ complaint: null }) }));
+    expect(none).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Continue" })).toBeEnabled();
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "  " } });
+    expect(none).toBeEnabled();
   });
 });

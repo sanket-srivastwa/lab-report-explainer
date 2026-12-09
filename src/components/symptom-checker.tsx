@@ -185,7 +185,7 @@ function EmergencyScreen({ onDone, onBack, askComplaint, loading }: { onDone: (s
       {picked.length ? <Button variant="destructive" onClick={() => onDone(picked, extra)}>Continue</Button>
         : <div className="flex flex-col-reverse gap-2 sm:flex-row">
           {/* Two ways on: skip the text box, or send what was written in it. */}
-          <Button variant={askComplaint && extra.trim() ? "outline" : "default"} onClick={() => onDone([], "")} disabled={loading}>{loading && !extra.trim() && <Loader2 className="animate-spin" aria-hidden />}None of these</Button>
+          <Button variant={askComplaint && extra.trim() ? "outline" : "default"} onClick={() => onDone([], "")} disabled={loading || !!extra.trim()}>{loading && !extra.trim() && <Loader2 className="animate-spin" aria-hidden />}None of these</Button>
           {askComplaint && <Button onClick={() => onDone([], extra)} disabled={loading || !extra.trim()}>{loading && extra.trim() && <Loader2 className="animate-spin" aria-hidden />}Continue</Button>}
         </div>}
     </div>
