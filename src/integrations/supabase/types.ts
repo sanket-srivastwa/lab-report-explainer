@@ -21,6 +21,9 @@ export type Database = {
           enabled: boolean
           id: string
           label: string
+          model_explain: string | null
+          model_extract: string | null
+          model_insights: string | null
           priority: number
           provider: string
         }
@@ -31,6 +34,9 @@ export type Database = {
           enabled?: boolean
           id?: string
           label: string
+          model_explain?: string | null
+          model_extract?: string | null
+          model_insights?: string | null
           priority?: number
           provider: string
         }
@@ -40,6 +46,9 @@ export type Database = {
           enabled?: boolean
           id?: string
           label?: string
+          model_explain?: string | null
+          model_extract?: string | null
+          model_insights?: string | null
           priority?: number
           provider?: string
         }
