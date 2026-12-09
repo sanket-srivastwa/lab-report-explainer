@@ -97,3 +97,18 @@ describe("Questions tied to report values", () => {
     await waitFor(() => expect(ask).toHaveBeenLastCalledWith({ data: expect.objectContaining({ answers: [{ question: "Do you get breathless on stairs?", answer: "Yes", about: "Haemoglobin" }] }) }));
   });
 });
+
+describe("Answering in your own words", () => {
+  it("sends a typed answer instead of a button choice", async () => {
+    ask.mockResolvedValueOnce(question("How long have you felt tired?")).mockResolvedValueOnce(question("Next?"));
+    render(<SymptomChecker reportId={REPORT} />);
+    passScreen();
+    await screen.findByRole("heading", { name: "How long have you felt tired?" });
+    fireEvent.click(screen.getByRole("button", { name: "Answer in my own words" }));
+    const send = screen.getByRole("button", { name: "Send my answer" });
+    expect(send).toBeDisabled();
+    fireEvent.change(screen.getByLabelText("Your answer in your own words"), { target: { value: "  Since my second baby in March  " } });
+    fireEvent.click(send);
+    await waitFor(() => expect(ask).toHaveBeenLastCalledWith({ data: expect.objectContaining({ answers: [{ question: "How long have you felt tired?", answer: "Since my second baby in March" }] }) }));
+  });
+});

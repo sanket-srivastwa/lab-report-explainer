@@ -32,7 +32,8 @@ const ROLES: AiRole[] = ["extract", "explain", "insights"];
 
 // Model IDs change over time: confirm them in the provider console and override with GROQ_MODEL_EXTRACT etc.
 const DEFAULT_MODELS: Record<AiProvider, Record<AiRole, string>> = {
-  gemini: { extract: "gemini-2.5-flash", explain: "gemini-2.5-flash-lite", insights: "gemini-2.5-flash" },
+  // "-latest" aliases follow Google's current Flash models, so they don't break when a version is retired.
+  gemini: { extract: "gemini-flash-latest", explain: "gemini-flash-lite-latest", insights: "gemini-flash-latest" },
   groq: { extract: "openai/gpt-oss-120b", explain: "openai/gpt-oss-20b", insights: "openai/gpt-oss-120b" },
 };
 const PROVIDERS: AiProvider[] = ["groq", "gemini"];

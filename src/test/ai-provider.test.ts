@@ -193,7 +193,7 @@ describe("broken keys step aside", () => {
     fetchMock.mockResolvedValueOnce(reply({ error: { message: "models/gemini-2.5-flash is not found for API version v1beta" } }, 404)).mockResolvedValueOnce(reply(geminiBody(GOOD)));
     await generateJson(opts);
     const logged = JSON.stringify(warn.mock.calls);
-    expect(logged).toContain("gemini-2.5-flash-lite");
+    expect(logged).toContain("gemini-flash-lite-latest");
     expect(logged).toContain("model_unavailable");
     expect(logged).toContain("is not found");
     expect(logged).not.toMatch(/"A"/);
@@ -207,7 +207,7 @@ describe("models per key", () => {
     await generateJson(opts);
     expect(urlOf(fetchMock.mock.calls[0]!)).toContain("/models/gemini-2.0-flash:generateContent");
     await generateJson({ ...opts, role: "extract" });
-    expect(urlOf(fetchMock.mock.calls[1]!)).toContain("/models/gemini-2.5-flash:generateContent");
+    expect(urlOf(fetchMock.mock.calls[1]!)).toContain("/models/gemini-flash-latest:generateContent");
     expect(modelFor("explain", "groq", { models: {} })).toBe("openai/gpt-oss-20b");
     expect(modelFor("explain", "groq", { models: { explain: "llama-x" } })).toBe("llama-x");
   });

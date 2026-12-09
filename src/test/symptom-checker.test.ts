@@ -88,3 +88,10 @@ describe("report-focused interview", () => {
     expect(insightFor(hb, [{ item: "TSH", meaning: "x" }])).toBeUndefined();
   });
 });
+
+describe("typed answers", () => {
+  it("are checked for red flags like any free text", () => {
+    expect(redFlagsInAnswer({ question: "Anything else?", answer: "I passed out on the stairs yesterday" })).toEqual(["faint"]);
+    expect(redFlagsInAnswer({ question: "Any chest pain?", answer: "No" })).toEqual([]);
+  });
+});

@@ -51,8 +51,10 @@ export const YES_LIKE = new Set(["Yes", "Sometimes", "Often", "Moderate", "Sever
 /** Red flags raised by an answered question: the question names a red-flag symptom and the answer is affirmative, or the patient typed one. */
 export function redFlagsInAnswer(a: InterviewAnswer): EmergencySign[] {
   const fromQuestion = YES_LIKE.has(a.answer) ? redFlagsInText(a.question) : [];
+  // A typed answer (not one of the buttons) is checked like any free text.
+  const typed = ALL_FIXED.has(a.answer) ? [] : redFlagsInText(a.answer);
   const fromText = a.note ? redFlagsInText(a.note) : [];
-  return [...new Set([...fromQuestion, ...fromText])];
+  return [...new Set([...fromQuestion, ...typed, ...fromText])];
 }
 
 // ---- answers ----
@@ -65,6 +67,7 @@ export const FIXED_OPTIONS: Record<Exclude<AnswerType, "choice">, string[]> = {
   severity: ["None", "Mild", "Moderate", "Severe", "Not sure"],
   duration: ["Less than a week", "1–4 weeks", "1–6 months", "More than 6 months", "Not sure"],
 };
+const ALL_FIXED = new Set(Object.values(FIXED_OPTIONS).flat());
 export function optionsFor(type: AnswerType, aiOptions: string[]): string[] {
   if (type !== "choice") return FIXED_OPTIONS[type];
   const own = [...new Set(aiOptions.map(o => o.trim()).filter(Boolean))].slice(0, 6);
@@ -81,6 +84,8 @@ export const maxQuestions = (agendaLength: number) => Math.min(MAX_QUESTIONS_EXT
 export const QUESTIONS_PER_ITEM = 2;
 export const MAX_AGENDA = 8;
 export const MAX_COMPLAINT = 500;
+/** Longest answer a patient can type in their own words. */
+export const MAX_ANSWER = 300;
 
 /** The report the patient just uploaded, summarised in code (values never come from the AI). */
 export type FocusItem = { item: string; value: string | null; unit: string | null; range: string | null; direction: "low" | "high" | "abnormal"; critical: boolean };
@@ -142,7 +147,7 @@ export function resolveAbout(about: string | null | undefined, agenda: AgendaIte
 export const interviewInputSchema = z.object({
   complaint: z.string().max(MAX_COMPLAINT).nullable(),
   emergency: z.array(z.string()).max(EMERGENCY_SIGNS.length),
-  answers: z.array(z.object({ question: z.string().max(300), answer: z.string().max(120), note: z.string().max(300).optional(), about: z.string().max(200).optional() })).max(MAX_QUESTIONS_EXTENDED + 2),
+  answers: z.array(z.object({ question: z.string().max(300), answer: z.string().max(MAX_ANSWER), note: z.string().max(300).optional(), about: z.string().max(200).optional() })).max(MAX_QUESTIONS_EXTENDED + 2),
   focus_report_id: z.string().uuid().nullable().optional(),
 });
 export type InterviewInput = z.infer<typeof interviewInputSchema>;

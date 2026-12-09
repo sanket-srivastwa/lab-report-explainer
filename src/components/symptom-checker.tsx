@@ -9,7 +9,7 @@ import { STATUS_STYLE } from "@/components/status-badge";
 import { TestPanelList } from "@/components/test-panel-list";
 import type { profileLines } from "@/lib/patient-profile";
 import { AboutYou } from "@/components/about-you-summary";
-import { EMERGENCY_SIGNS, insightFor, MAX_COMPLAINT, MAX_QUESTIONS, redFlagsInText, type EmergencySign, type AgendaItem, type FocusItem, type InterviewAnswer, type InterviewStep } from "@/lib/symptom-checker";
+import { EMERGENCY_SIGNS, insightFor, MAX_ANSWER, MAX_COMPLAINT, MAX_QUESTIONS, redFlagsInText, type EmergencySign, type AgendaItem, type FocusItem, type InterviewAnswer, type InterviewStep } from "@/lib/symptom-checker";
 
 type QuestionStep = Extract<InterviewStep, { kind: "question" }>;
 type DoneStep = Extract<InterviewStep, { kind: "done" }>;
@@ -97,7 +97,7 @@ export function SymptomChecker({ fromReports = false, reportId, hasReports = tru
   }
   function answer(text: string, note: string) {
     if (!current || current.answer || loading) return;
-    const a: InterviewAnswer = { question: current.step.text, answer: text, ...(note.trim() ? { note: note.trim().slice(0, 300) } : {}), ...(current.step.about ? { about: current.step.about.item } : {}) };
+    const a: InterviewAnswer = { question: current.step.text, answer: text.trim().slice(0, MAX_ANSWER), ...(note.trim() ? { note: note.trim().slice(0, 300) } : {}), ...(current.step.about ? { about: current.step.about.item } : {}) };
     void advance({ ...state, turns: [...state.turns.slice(0, -1), { ...current, answer: a }] });
   }
   function back() {
@@ -230,9 +230,16 @@ function QuestionCard({ step, number, onAnswer, onBack, disabled }: { step: Ques
     <div role="group" aria-label="Your answer" className="grid gap-2 sm:grid-cols-2">
       {step.options.map(o => <Button key={o} variant={o === "Not sure" ? "ghost" : "outline"} size="lg" className="h-auto min-h-12 justify-start whitespace-normal py-3 text-left text-base" disabled={disabled} onClick={() => onAnswer(o, note)}>{o}</Button>)}
     </div>
+    {/* Patients can answer in their own words instead of (or as well as) picking a button. */}
     <div className="space-y-2">
-      {more ? <Textarea aria-label="Add a detail (optional)" value={note} maxLength={300} rows={2} placeholder="Anything to add? e.g. only after meals, started in June" onChange={e => setNote(e.target.value)} />
-        : <button type="button" className="text-sm text-primary underline-offset-2 hover:underline" onClick={() => setMore(true)}>Add a detail</button>}
+      {more ? <>
+        <label htmlFor="own-answer" className="text-sm font-medium">Your answer in your own words</label>
+        <Textarea id="own-answer" value={note} maxLength={MAX_ANSWER} rows={3} placeholder="e.g. Only when I climb two floors, started in June" onChange={e => setNote(e.target.value)} />
+        <div className="flex flex-wrap items-center gap-2">
+          <Button disabled={disabled || !note.trim()} onClick={() => onAnswer(note, "")}>Send my answer</Button>
+          <span className="text-sm text-muted-foreground">or pick an option above to add this as a detail</span>
+        </div>
+      </> : <button type="button" className="text-sm font-medium text-primary underline-offset-2 hover:underline" onClick={() => setMore(true)}>Answer in my own words</button>}
     </div>
     <Button variant="ghost" size="sm" onClick={onBack} disabled={disabled}><ArrowLeft aria-hidden />Back</Button>
   </Card>;
