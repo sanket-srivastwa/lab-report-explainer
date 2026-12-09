@@ -2,6 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { InsightsPage, InsightsError, InsightsNotFound, InsightsViewTabs } from "@/components/insights-page";
 import { HealthPicturePage } from "@/components/health-picture";
 import { trendsQuery } from "@/lib/trends-query";
+import { healthRecordsQuery } from "@/lib/health-records-query";
 import { ReportsLoading } from "@/components/reports-loading";
 import { reportsQuery } from "@/lib/reports-query";
 import { reportQuery } from "@/lib/report-queries";
@@ -18,7 +19,7 @@ export const Route = createFileRoute("/_authenticated/insights")({
   ] }),
   loaderDeps: ({ search }) => ({ view: search.view }),
   loader: async ({ context, deps }) => {
-    if (deps.view !== "report") { await context.queryClient.ensureQueryData(trendsQuery); return; }
+    if (deps.view !== "report") { await Promise.all([context.queryClient.ensureQueryData(trendsQuery), context.queryClient.ensureQueryData(healthRecordsQuery)]); return; }
     const reports = await context.queryClient.ensureQueryData(reportsQuery);
     const latest = insightReports(reports)[0];
     if (latest) await context.queryClient.ensureQueryData(reportQuery(latest.id));

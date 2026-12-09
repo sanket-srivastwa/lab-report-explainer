@@ -2,11 +2,13 @@ import { useMemo, useState } from "react";
 import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
-import { AlertTriangle, ArrowDown, ArrowUp, ChevronDown, ClipboardCopy, FileText, Link2, Loader2, Printer, RefreshCw, Sparkles, Stethoscope, Upload } from "lucide-react";
+import { AlertTriangle, ArrowDown, ArrowUp, ChevronDown, ClipboardCopy, FileSearch, FileText, Link2, Loader2, Pill, Printer, RefreshCw, Sparkles, Stethoscope, Upload } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { STATUS_STYLE } from "@/components/status-badge";
 import { TrendsLineChart } from "@/components/trends-line-chart";
 import { findConnectedClusters, type ClusterMatch } from "@/lib/clinical-clusters";
+import { RECORD_KIND_LABEL, recordEvents, type RecordEvent } from "@/lib/clinical-records";
+import { healthRecordsQuery } from "@/lib/health-records-query";
 import { generateHealthPicture } from "@/lib/health-picture.functions";
 import type { HealthPicture } from "@/lib/health-picture";
 import { buildSeries, monthLabel, type SeriesPoint } from "@/lib/longitudinal";
@@ -25,20 +27,23 @@ const STRENGTH: Record<"strong" | "moderate" | "weak", { label: string; classNam
 /** Cross-report view: code links related results instantly; the AI ranking loads after. */
 export function HealthPicturePage() {
   const { data: rows } = useSuspenseQuery(trendsQuery);
+  const { data: records } = useSuspenseQuery(healthRecordsQuery);
   const series = useMemo(() => buildSeries(rows), [rows]);
-  const clusters = useMemo(() => findConnectedClusters(series), [series]);
-  const dates = useMemo(() => [...new Set(series.flatMap(s => s.points.map(p => p.date)))].sort(), [series]);
-  const fingerprint = useMemo(() => [...new Set(rows.map(r => r.report_id))].sort().join(",") + `:${rows.length}`, [rows]);
+  const events = useMemo(() => recordEvents(records), [records]);
+  const clusters = useMemo(() => findConnectedClusters(series, events), [series, events]);
+  const dates = useMemo(() => [...new Set([...series.flatMap(s => s.points.map(p => p.date)), ...events.map(e => e.date)])].sort(), [series, events]);
+  const fingerprint = useMemo(() => [...new Set([...rows.map(r => r.report_id), ...records.map(r => r.id)])].sort().join(",") + `:${rows.length}:${events.length}`, [rows, records, events]);
+  const hasData = rows.length > 0 || events.length > 0;
   const generate = useServerFn(generateHealthPicture);
   const ai = useQuery({
     queryKey: ["health-picture", fingerprint],
-    enabled: rows.length > 0,
+    enabled: hasData,
     staleTime: Infinity, gcTime: Infinity, retry: false, refetchOnWindowFocus: false,
     queryFn: async (): Promise<HealthPicture> => { const r = await generate(); if (!r.ok) throw new Error(r.error); return r.picture; },
   });
   const picture = ai.data;
 
-  if (!rows.length) return <div className="space-y-4 py-12 text-center"><FileText className="mx-auto size-10 text-primary" aria-hidden /><h2 className="text-xl font-semibold">No lab results yet</h2><p className="text-muted-foreground">Upload lab reports and we'll connect the results across them.</p><Button asChild><Link to="/upload"><Upload aria-hidden />Upload report</Link></Button></div>;
+  if (!hasData) return <div className="space-y-4 py-12 text-center"><FileText className="mx-auto size-10 text-primary" aria-hidden /><h2 className="text-xl font-semibold">Nothing to connect yet</h2><p className="text-muted-foreground">Upload lab reports, prescriptions, imaging, endoscopy or biopsy reports and we'll connect them.</p><Button asChild><Link to="/upload"><Upload aria-hidden />Upload report</Link></Button></div>;
 
   return <section aria-labelledby="hp-heading" className="space-y-8">
     <div className="flex flex-wrap items-start justify-between gap-3">
@@ -58,7 +63,7 @@ export function HealthPicturePage() {
       {picture ? <p className="text-lg font-medium">{picture.headline}</p>
         : ai.isError ? <div role="alert" className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"><p className="flex items-center gap-2"><AlertTriangle className="size-5 shrink-0 text-destructive" aria-hidden />{ai.error.message}</p><Button variant="outline" onClick={() => void ai.refetch()}>Try again</Button></div>
         : <p role="status" className="flex items-center gap-2 text-muted-foreground"><Loader2 className="size-4 animate-spin" aria-hidden />Connecting results across all your reports…</p>}
-      {!clusters.length && <p className="mt-2 text-muted-foreground">No result is outside its range in your reports, so there is nothing to connect yet.</p>}
+      {!clusters.length && <p className="mt-2 text-muted-foreground">No lab result is outside its range and no record reports an abnormal finding, so there is nothing to connect yet.</p>}
     </Card>
 
     {clusters.length > 0 && <div className="space-y-4">
@@ -102,13 +107,16 @@ function ClusterCard({ cluster, rows, timeline }: { cluster: ClusterMatch; rows:
   const [chart, setChart] = useState(false);
   const dates = [...new Set(cluster.related.flatMap(r => r.series.points.map(p => p.date)))].sort();
   const parameters = useMemo(() => chart ? buildParameters(rows).filter(p => cluster.related.some(r => r.series.key === p.key)) : [], [chart, rows, cluster]);
-  const triggerText = cluster.triggers.map(t => `${t.name} ${t.direction === "low" ? "below" : "above"} range${t.persistent ? ` in ${t.outside_count} reports` : " in the latest report"}`).join(" · ");
+  const triggerText = cluster.triggers.map(t => `${t.name} ${t.direction === "low" ? "below" : "above"} range${t.persistent ? ` in ${t.outside_count} reports` : " in the latest report"}`).join(" · ") || "Linked by a finding in your records";
+  const hasLabs = cluster.related.length > 0;
   return <Card className="space-y-4">
     <div className="space-y-1">
       <p className="text-lg font-semibold">{cluster.title}</p>
       <p className="text-sm font-medium text-primary">{triggerText}</p>
       {timeline && <p className="text-muted-foreground">{timeline}</p>}
     </div>
+
+    {cluster.events.length > 0 && <RecordEvents events={cluster.events} />}
 
     {/* Phones: one block per test with a row of dated values. */}
     <div className="space-y-3 md:hidden">{cluster.related.map(r => <div key={r.series.key} className="space-y-1.5">
@@ -117,7 +125,7 @@ function ClusterCard({ cluster, rows, timeline }: { cluster: ClusterMatch; rows:
     </div>)}</div>
 
     {/* Tablet and up: tests down, report dates across. */}
-    <div className="hidden overflow-x-auto md:block">
+    {hasLabs && <div className="hidden overflow-x-auto md:block">
       <table className="w-full border-separate border-spacing-1 text-sm">
         <thead><tr><th scope="col" className="text-left font-medium text-muted-foreground">Test</th>{dates.map(d => <th key={d} scope="col" className="whitespace-nowrap px-2 text-center font-medium text-muted-foreground">{monthLabel(d)}</th>)}</tr></thead>
         <tbody>
@@ -128,8 +136,8 @@ function ClusterCard({ cluster, rows, timeline }: { cluster: ClusterMatch; rows:
           {cluster.missing.map(t => <tr key={t.member}><th scope="row" className="whitespace-nowrap pr-3 text-left font-medium text-muted-foreground">{t.label}</th><td colSpan={dates.length} className="rounded-md border border-dashed border-primary/40 px-2 py-1 text-center text-muted-foreground">Not on file yet</td></tr>)}
         </tbody>
       </table>
-    </div>
-    {cluster.missing.length > 0 && <p className="text-sm text-muted-foreground md:hidden">Not on file yet: {cluster.missing.map(t => t.label).join(", ")}</p>}
+    </div>}
+    {cluster.missing.length > 0 && <p className={`text-sm text-muted-foreground ${hasLabs ? "md:hidden" : ""}`}>Not on file yet: {cluster.missing.map(t => t.label).join(", ")}</p>}
 
     <div className="flex flex-wrap items-center justify-between gap-2 print:hidden">
       <p className="flex items-center gap-1.5 text-sm text-muted-foreground"><Stethoscope className="size-4" aria-hidden />Usually looked at by: {cluster.specialist}</p>
@@ -137,6 +145,24 @@ function ClusterCard({ cluster, rows, timeline }: { cluster: ClusterMatch; rows:
     </div>
     {chart && parameters.length > 0 && <TrendsLineChart parameters={parameters} />}
   </Card>;
+}
+
+const EVENT_ICON: Record<RecordEvent["type"], typeof Pill> = { finding: FileSearch, condition: Stethoscope, medication: Pill, test_advised: Link2 };
+const EVENT_LABEL: Record<RecordEvent["type"], string> = { finding: "Finding", condition: "Doctor noted", medication: "Medicine listed", test_advised: "Test advised" };
+
+/** Findings, conditions and medicines from non-lab records that relate to this cluster, newest first. */
+function RecordEvents({ events }: { events: RecordEvent[] }) {
+  const [all, setAll] = useState(false);
+  const sorted = [...events].reverse();
+  const shown = all ? sorted : sorted.slice(0, 4);
+  return <div className="space-y-2 rounded-lg bg-muted p-3">
+    <p className="text-sm font-medium">From your other records</p>
+    <ul className="space-y-1.5">{shown.map((e, i) => { const Icon = EVENT_ICON[e.type]; return <li key={`${e.record_id}-${i}`} className="flex items-start gap-2 text-sm">
+      <Icon className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden />
+      <span><Link to="/records/$recordId" params={{ recordId: e.record_id }} className="font-medium text-primary hover:underline">{RECORD_KIND_LABEL[e.record_kind]}, {monthLabel(e.date)}</Link><span className="text-muted-foreground"> · {EVENT_LABEL[e.type]}: </span>{e.text}</span>
+    </li>; })}</ul>
+    {sorted.length > 4 && <Button variant="link" size="sm" className="h-auto px-0" onClick={() => setAll(v => !v)}>{all ? "Show fewer" : `Show all ${sorted.length}`}</Button>}
+  </div>;
 }
 
 function NextSteps({ picture }: { picture: HealthPicture }) {

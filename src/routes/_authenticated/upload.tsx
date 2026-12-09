@@ -2,21 +2,22 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { processReport } from "@/lib/process-report.functions";
+import { processRecord } from "@/lib/process-record.functions";
 import { useState } from "react";
 import { ArrowLeft, FileUp, Loader2, Lock } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { sha256Hex, validatePageCount, validatePdf } from "@/lib/upload-rules";
 import { Input } from "@/components/ui/input";
-import { RECORD_TYPES, RECORD_TYPE_LABEL, type RecordType } from "@/lib/records";
+import { RECORD_TYPES, RECORD_TYPE_OPTION, type RecordType } from "@/lib/records";
 
 export const Route = createFileRoute("/_authenticated/upload")({
   head: () => ({
     meta: [
       { title: "Upload report · AI Lab Report Explainer" },
-      { name: "description", content: "Upload a lab report PDF to get it explained." },
+      { name: "description", content: "Upload lab reports, prescriptions, imaging, endoscopy and biopsy reports." },
       { property: "og:title", content: "Upload report · AI Lab Report Explainer" },
-      { property: "og:description", content: "Upload a lab report PDF to get it explained." },
+      { property: "og:description", content: "Upload lab reports, prescriptions, imaging, endoscopy and biopsy reports." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
     ],
@@ -39,6 +40,7 @@ function UploadPage() {
   const [recordType, setRecordType] = useState<RecordType>("lab_report");
   const [reportDate, setReportDate] = useState("");
   const process = useServerFn(processReport);
+  const readRecord = useServerFn(processRecord);
 
   async function pick(f: File | undefined) {
     setError(null);
@@ -91,13 +93,17 @@ function UploadPage() {
           for (const key of [["reports"], ["records"], ["report", report.id], ["results", report.id], ["report-display-history"], ["trend-points"]]) void queryClient.invalidateQueries({ queryKey: key });
         };
         process({ data: { report_id: report.id, file_path: path } }).catch(() => undefined).finally(refresh);
+      } else {
+        // Prescriptions, imaging, endoscopy and biopsy reports are read in the background too.
+        const refresh = () => { for (const key of [["reports"], ["records"], ["record", report.id], ["health-records"]]) void queryClient.invalidateQueries({ queryKey: key }); };
+        readRecord({ data: { report_id: report.id } }).catch(() => undefined).finally(refresh);
       }
 
       await queryClient.invalidateQueries({ queryKey: ["reports"] });
       await queryClient.invalidateQueries({ queryKey: ["records"] });
       await queryClient.invalidateQueries({ queryKey: ["report", report.id] });
       if (recordType === "lab_report") navigate({ to: "/reports/$reportId", params: { reportId: report.id } });
-      else navigate({ to: "/my-reports" });
+      else navigate({ to: "/records/$recordId", params: { recordId: report.id } });
     } catch (e) {
       setError(e instanceof Error ? e.message : "Something went wrong.");
       setBusy(false);
@@ -111,8 +117,8 @@ function UploadPage() {
         <ArrowLeft className="size-4" /> Back to reports
       </Link>
       <div>
-        <h1 className="text-2xl font-semibold text-foreground">Upload a lab report</h1>
-        <p className="text-base text-muted-foreground">PDF only, up to 10 MB.</p>
+        <h1 className="text-2xl font-semibold text-foreground">Upload a report</h1>
+        <p className="text-base text-muted-foreground">Lab reports, prescriptions, imaging (X-ray, MRI, CT, ultrasound), endoscopy and biopsy reports. PDF only, up to 10 MB.</p>
       </div>
 
       <p className="flex items-center gap-2 rounded-2xl bg-accent px-4 py-3 text-base text-accent-foreground">
@@ -128,7 +134,7 @@ function UploadPage() {
           type="file"
           accept="application/pdf,.pdf"
           className="sr-only"
-          aria-label="Lab report PDF"
+          aria-label="Report PDF"
           disabled={busy}
           onChange={(e) => { void pick(e.target.files?.[0]); }}
         />
@@ -139,11 +145,11 @@ function UploadPage() {
           <span className="text-base font-medium text-foreground">Title <span className="font-normal text-muted-foreground">(optional)</span></span>
           <Input value={title} maxLength={120} disabled={busy} placeholder="e.g. Annual check-up" onChange={(e) => setTitle(e.target.value)} />
         </label>
-        <label className="space-y-1">
+        <label className="space-y-1 sm:col-span-2">
           <span className="text-base font-medium text-foreground">Record type</span>
           <select value={recordType} disabled={busy} onChange={(e) => setRecordType(e.target.value as RecordType)}
             className="h-9 w-full rounded-md border border-input bg-background px-3 text-base text-foreground">
-            {RECORD_TYPES.map((t) => <option key={t} value={t}>{RECORD_TYPE_LABEL[t]}</option>)}
+            {RECORD_TYPES.map((t) => <option key={t} value={t}>{RECORD_TYPE_OPTION[t]}</option>)}
           </select>
         </label>
         <label className="space-y-1">

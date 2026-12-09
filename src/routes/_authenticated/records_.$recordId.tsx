@@ -5,6 +5,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { RECORD_TYPE_LABEL, normalizeRecordType } from "@/lib/records";
+import { RecordSummary } from "@/components/record-summary";
 
 const recordQuery = (id: string) =>
   queryOptions({
@@ -13,7 +14,7 @@ const recordQuery = (id: string) =>
     queryFn: async () => {
       const { data, error } = await supabase
         .from("reports")
-        .select("id, title, lab_name, record_type, report_date, file_path")
+        .select("id, title, lab_name, record_type, report_date, file_path, status, summary")
         .eq("id", id)
         .maybeSingle();
       if (error) throw new Error("Could not load this record.");
@@ -52,7 +53,7 @@ export const Route = createFileRoute("/_authenticated/records_/$recordId")({
 
 function RecordPage() {
   const { recordId } = Route.useParams();
-  const { data: r } = useSuspenseQuery(recordQuery(recordId));
+  const { data: r } = useSuspenseQuery({ ...recordQuery(recordId), refetchInterval: q => q.state.data?.status === "processing" ? 3000 : false });
   const rt = normalizeRecordType(r.record_type);
   return (
     <div className="space-y-6">
@@ -70,6 +71,7 @@ function RecordPage() {
           <Button asChild variant="outline"><a href={r.url} download target="_blank" rel="noreferrer"><Download className="size-4" /> Download</a></Button>
         )}
       </div>
+      {rt !== "lab_report" && <RecordSummary id={r.id} status={r.status} summary={r.summary} />}
       {r.url ? (
         <iframe title="File preview" src={r.url} className="h-[70vh] w-full rounded-2xl border border-border bg-card shadow-card" />
       ) : (

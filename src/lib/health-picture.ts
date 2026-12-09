@@ -5,6 +5,7 @@
  */
 import { z } from "zod";
 import { findConnectedClusters, type ClusterMatch } from "@/lib/clinical-clusters";
+import { RECORD_KIND_LABEL, type RecordEvent } from "@/lib/clinical-records";
 import { buildSeries, monthLabel, persistentFindings, type Series } from "@/lib/longitudinal";
 import type { TrendRow } from "@/lib/trends-presentation";
 
@@ -86,12 +87,19 @@ export function sanitizeHealthPicture(raw: HealthPictureAi, clusters: ClusterMat
 
 const point = (p: Series["points"][number]) => ({ date: p.date, value: p.value ?? p.value_raw, unit: p.unit, range: [p.ref_low, p.ref_high], status: p.direction });
 
-/** The structured, AI-facing view of all reports: connected clusters with full series, plus other persistent results. */
-export function healthPicturePayload(rows: TrendRow[]) {
+const event = (e: RecordEvent) => ({ date: e.date, record: RECORD_KIND_LABEL[e.record_kind], type: e.type, text: e.text, abnormal: e.abnormal });
+export const MAX_UNLINKED_EVENTS = 30;
+
+/**
+ * The structured, AI-facing view of every report: connected clusters with full lab series and
+ * linked record events, other persistent results, and record events no cluster claimed.
+ */
+export function healthPicturePayload(rows: TrendRow[], events: RecordEvent[] = []) {
   const series = buildSeries(rows);
-  const clusters = findConnectedClusters(series);
+  const clusters = findConnectedClusters(series, events);
   const inClusters = new Set(clusters.flatMap(c => c.related.map(r => r.series.key)));
-  const dates = [...new Set(series.flatMap(s => s.points.map(p => p.date)))].sort();
+  const dates = [...new Set([...series.flatMap(s => s.points.map(p => p.date)), ...events.map(e => e.date)])].sort();
+  const linked = new Set(clusters.flatMap(c => c.events));
   const urgent = rows.filter(r => r.status === "red").map(r => ({ test: r.test_name ?? r.test_key ?? "Result", date: r.reports.report_date ?? r.reports.created_at?.slice(0, 10) ?? "" }));
   const payload = {
     report_dates: dates,
@@ -99,10 +107,12 @@ export function healthPicturePayload(rows: TrendRow[]) {
       cluster_id: c.id, title: c.title,
       opened_by: c.triggers.map(t => ({ test: t.name, direction: t.direction, outside_in_reports: t.outside_count, first: t.first_outside, last: t.last_outside, persistent: t.persistent })),
       related_results: c.related.map(r => ({ test: r.series.name, mixed_units: r.series.mixed_units, points: r.series.points.map(point) })),
+      from_other_records: c.events.map(event),
       missing_tests: c.missing.map(t => t.label),
       outdated_tests: c.outdated.map(t => ({ test: t.label, last_date: t.last_date })),
     })),
     other_persistent_results: persistentFindings(series).filter(f => !inClusters.has(f.key)).map(f => ({ test: f.name, direction: f.direction, outside_in_reports: f.outside_count, first: f.first_outside, last: f.last_outside })),
+    other_record_events: events.filter(e => !linked.has(e) && (e.abnormal || e.type === "medication")).slice(-MAX_UNLINKED_EVENTS).map(event),
   };
-  return { payload, clusters, series, urgent, reportCount: new Set(rows.map(r => r.report_id)).size };
+  return { payload, clusters, series, urgent, reportCount: new Set([...rows.map(r => r.report_id), ...events.map(e => e.record_id)]).size };
 }

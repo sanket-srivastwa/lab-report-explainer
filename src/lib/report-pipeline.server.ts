@@ -29,7 +29,7 @@ export async function readPdfPages(bytes: Uint8Array): Promise<PdfPage[]> {
   return text.map((t, index) => ({ index, text: t }));
 }
 
-async function pagesAsPdf(bytes: Uint8Array, indexes: number[]) {
+export async function pagesAsPdf(bytes: Uint8Array, indexes: number[]) {
   const { PDFDocument } = await import("pdf-lib");
   const src = await PDFDocument.load(bytes, { ignoreEncryption: true });
   const out = await PDFDocument.create();
