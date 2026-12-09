@@ -83,6 +83,11 @@ export function HealthPicturePage() {
       </Card></li>)}</ol>
     </div>}
 
+    {(clusters.length > 0 || picture) && <div className="flex flex-col gap-3 rounded-xl border border-primary/30 bg-accent p-5 sm:flex-row sm:items-center sm:justify-between print:hidden">
+      <div><p className="text-lg font-semibold">Narrow this down</p><p className="text-muted-foreground">Answer a few questions, one at a time, and we'll re-rank these causes with your symptoms.</p></div>
+      <Button asChild className="shrink-0"><Link to="/symptoms" search={{ from: "insights" }}><Stethoscope aria-hidden />Start symptom check</Link></Button>
+    </div>}
+
     {picture && picture.tests_to_upload.length > 0 && <div className="space-y-4">
       <H2 sub="Get these done and upload the reports to sharpen the picture">Missing pieces</H2>
       <ul className="grid gap-3 md:grid-cols-2">{picture.tests_to_upload.map(t => <li key={t.test} className="flex items-start justify-between gap-3 rounded-lg border border-dashed border-primary/40 bg-card p-4">
