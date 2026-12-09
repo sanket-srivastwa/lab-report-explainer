@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { InsightsPage, InsightsError, InsightsNotFound } from "@/components/insights-page";
+import { InsightsPage, InsightsError, InsightsNotFound, InsightsViewTabs } from "@/components/insights-page";
 import { ReportsLoading } from "@/components/reports-loading";
 import { reportsQuery } from "@/lib/reports-query";
 import { reportQuery } from "@/lib/report-queries";
@@ -24,5 +24,5 @@ function Page() {
   const { reportId } = Route.useParams();
   const { section = "explanations" } = Route.useSearch();
   const navigate = Route.useNavigate();
-  return <InsightsPage reportId={reportId} section={section} onSectionChange={section => { void navigate({ search: { section }, replace: true }); }} onReportChange={reportId => { void navigate({ to: "/insights/$reportId", params: { reportId }, search: { section } }); }} />;
+  return <div className="space-y-6"><InsightsViewTabs active="report" /><InsightsPage reportId={reportId} section={section} onSectionChange={section => { void navigate({ search: { section }, replace: true }); }} onReportChange={reportId => { void navigate({ to: "/insights/$reportId", params: { reportId }, search: { section } }); }} /></div>;
 }
