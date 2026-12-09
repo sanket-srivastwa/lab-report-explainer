@@ -1,5 +1,5 @@
 import { createFileRoute, useNavigate, useRouter } from "@tanstack/react-router";
-import { HealthProfileForm } from "@/components/about-you-form";
+import { OnboardingWizard } from "@/components/onboarding-wizard";
 import { supabase } from "@/integrations/supabase/client";
 import { readProfile } from "@/lib/patient-profile";
 
@@ -17,17 +17,12 @@ function AboutYouPage() {
   const { redirect } = Route.useSearch();
   const router = useRouter();
   const navigate = useNavigate();
-  return <div className="mx-auto max-w-2xl space-y-6">
-    <div className="space-y-2">
-      <h1 className="text-3xl font-semibold">About you</h1>
-      <p className="text-muted-foreground">A few details before we start. They make your results and questions fit you, for example normal ranges differ for women, men, children and older adults.</p>
-    </div>
-    <HealthProfileForm initial={readProfile(user.user_metadata)} submitLabel="Save and continue" onSave={async (health_profile) => {
-      const { error } = await supabase.auth.updateUser({ data: { health_profile } });
-      if (error) throw error;
-      await supabase.auth.refreshSession();
-      await router.invalidate();
-      await navigate({ href: safePath(redirect), replace: true });
-    }} />
-  </div>;
+  // Required once: shown full-screen with no close button until the basics are saved.
+  return <OnboardingWizard initial={readProfile(user.user_metadata)} onSave={async (health_profile) => {
+    const { error } = await supabase.auth.updateUser({ data: { health_profile } });
+    if (error) throw error;
+    await supabase.auth.refreshSession();
+    await router.invalidate();
+    await navigate({ href: safePath(redirect), replace: true });
+  }} />;
 }

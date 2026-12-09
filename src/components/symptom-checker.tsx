@@ -9,6 +9,7 @@ import { STATUS_STYLE } from "@/components/status-badge";
 import { TestPanelList } from "@/components/test-panel-list";
 import type { profileLines } from "@/lib/patient-profile";
 import { AboutYou } from "@/components/about-you-summary";
+import { ImmersiveShell } from "@/components/immersive-shell";
 import { EMERGENCY_SIGNS, insightFor, MAX_ANSWER, MAX_COMPLAINT, MAX_QUESTIONS, redFlagsInText, type EmergencySign, type AgendaItem, type FocusItem, type InterviewAnswer, type InterviewStep } from "@/lib/symptom-checker";
 
 type QuestionStep = Extract<InterviewStep, { kind: "question" }>;
@@ -39,8 +40,10 @@ const STRENGTH_LABEL = { strong: "Strong evidence", moderate: "Moderate evidence
  * reportId: start right after an upload; questions begin with that report's out-of-range values.
  * hasReports: false hides "Start from my reports" (symptoms-only check that ends with tests to get).
  */
-export function SymptomChecker({ fromReports = false, reportId, hasReports = true, about = [] }: { fromReports?: boolean; reportId?: string | undefined; hasReports?: boolean; about?: ReturnType<typeof profileLines> }) {
+export function SymptomChecker({ fromReports = false, reportId, hasReports = true, about = [], immersive = false }: { fromReports?: boolean; reportId?: string | undefined; hasReports?: boolean; about?: ReturnType<typeof profileLines>; immersive?: boolean }) {
   const [state, setState] = useState<State>(() => startFor(reportId));
+  // Immersive: the questions play full-screen on a black stage; closing it (or finishing) shows the normal page.
+  const [inShell, setInShell] = useState(immersive);
   const [restored, setRestored] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -117,6 +120,36 @@ export function SymptomChecker({ fromReports = false, reportId, hasReports = tru
   }
   function restart() { clear(); setError(null); setReportFailed(false); setState(startFor(reportId)); }
 
+  const stage = <>
+    {state.phase === "intro" && <Intro fromReports={fromReports} hasReports={hasReports} onStart={startScreen} />}
+    {state.phase === "screen" && <EmergencyScreen onDone={finishScreen} askComplaint={!!state.focusReportId} onBack={state.focusReportId ? undefined : () => setState({ ...state, phase: "intro" })} loading={loading} />}
+    {state.phase === "waiting" && <Card><p role="status" className="flex items-center gap-2"><Loader2 className="size-4 animate-spin text-primary" aria-hidden />Reading your report… Your questions will start as soon as it's ready, usually within a minute.</p></Card>}
+    {state.phase !== "interview" && error && <ErrorBox message={error} onRetry={retry} />}
+    {reportFailed && <Card className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"><p>You can still answer questions about your symptoms without this report.</p><Button onClick={withoutReport}>Continue with symptoms only</Button></Card>}
+    {state.phase === "urgent" && <Urgent signs={state.urgent} onBack={back} />}
+
+    {state.phase === "interview" && <div className={`grid gap-6 ${inShell ? "" : "lg:grid-cols-[minmax(0,1fr)_300px]"}`}>
+      <div className="space-y-4">
+        <Progress answered={answers.length} step={current && !current.answer ? current.step : undefined} />
+        {current && !current.answer ? <QuestionCard key={state.turns.length} step={current.step} number={state.turns.length} onAnswer={answer} onBack={back} disabled={loading} />
+          : loading ? <Card><p role="status" className="flex items-center gap-2 text-muted-foreground"><Loader2 className="size-4 animate-spin" aria-hidden />{answers.length ? "Thinking about your answer…" : "Reading your reports to choose the first question…"}</p></Card>
+          : !error ? <Card className="flex items-center justify-between gap-3"><p>Pick up where you left off.</p><Button onClick={retry}>Continue</Button></Card> : null}
+        {error && !reportFailed && <ErrorBox message={error} onRetry={retry} onBack={state.turns.length ? back : undefined} />}
+        {!inShell && answers.length > 0 && <AnswerList answers={answers} />}
+      </div>
+      <Thinking causes={working} />
+    </div>}
+  </>;
+
+  if (inShell && state.phase !== "done") {
+    const progress = state.phase === "interview" ? 0.08 + 0.9 * Math.min(1, answers.length / MAX_QUESTIONS) : 0.04;
+    return <ImmersiveShell title="Symptom check" stepKey={`${state.phase}-${state.turns.length}-${current?.answer ? "a" : "q"}`} progress={progress}
+      onClose={() => setInShell(false)} closeLabel="Close (your answers are kept)"
+      footer={<p className="text-center text-sm text-muted-foreground">Not a diagnosis. If you feel very unwell, seek urgent care.</p>}>
+      {stage}
+    </ImmersiveShell>;
+  }
+
   return <div className="mx-auto max-w-5xl space-y-6">
     <div className="flex flex-wrap items-start justify-between gap-3">
       <div>
@@ -126,24 +159,8 @@ export function SymptomChecker({ fromReports = false, reportId, hasReports = tru
       {state.phase !== "intro" && <Button variant="ghost" size="sm" onClick={restart} className="print:hidden"><RotateCcw aria-hidden />Start over</Button>}
     </div>
 
-    {state.phase === "intro" && <Intro fromReports={fromReports} hasReports={hasReports} onStart={startScreen} />}
-    {state.phase === "screen" && <EmergencyScreen onDone={finishScreen} askComplaint={!!state.focusReportId} onBack={state.focusReportId ? undefined : () => setState({ ...state, phase: "intro" })} loading={loading} />}
-    {state.phase === "waiting" && <Card><p role="status" className="flex items-center gap-2"><Loader2 className="size-4 animate-spin text-primary" aria-hidden />Reading your report… Your questions will start as soon as it's ready, usually within a minute.</p></Card>}
-    {state.phase !== "interview" && error && <ErrorBox message={error} onRetry={retry} />}
-    {reportFailed && <Card className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"><p>You can still answer questions about your symptoms without this report.</p><Button onClick={withoutReport}>Continue with symptoms only</Button></Card>}
-    {state.phase === "urgent" && <Urgent signs={state.urgent} onBack={back} />}
-
-    {state.phase === "interview" && <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_300px]">
-      <div className="space-y-4">
-        <Progress answered={answers.length} step={current && !current.answer ? current.step : undefined} />
-        {current && !current.answer ? <QuestionCard key={state.turns.length} step={current.step} number={state.turns.length} onAnswer={answer} onBack={back} disabled={loading} />
-          : loading ? <Card><p role="status" className="flex items-center gap-2 text-muted-foreground"><Loader2 className="size-4 animate-spin" aria-hidden />{answers.length ? "Thinking about your answer…" : "Reading your reports to choose the first question…"}</p></Card>
-          : !error ? <Card className="flex items-center justify-between gap-3"><p>Pick up where you left off.</p><Button onClick={retry}>Continue</Button></Card> : null}
-        {error && !reportFailed && <ErrorBox message={error} onRetry={retry} onBack={state.turns.length ? back : undefined} />}
-        {answers.length > 0 && <AnswerList answers={answers} />}
-      </div>
-      <Thinking causes={working} />
-    </div>}
+    {state.phase !== "done" && stage}
+    {inShell === false && immersive && state.phase !== "done" && <Button variant="outline" onClick={() => setInShell(true)} className="print:hidden">Back to full screen</Button>}
 
     {state.phase === "done" && state.done && <Result step={state.done} answers={answers} complaint={state.complaint} onBack={back} about={about} />}
     <p className="border-t border-border pt-4 text-sm text-muted-foreground">This check suggests likely causes to discuss with a doctor. It is not a diagnosis and does not replace an examination. If you feel very unwell, seek urgent care.</p>

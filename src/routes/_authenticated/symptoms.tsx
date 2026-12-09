@@ -24,5 +24,5 @@ function Page() {
   const { data: reports } = useQuery(reportsQuery);
   // Until the list loads, assume there are reports so nobody sees the wrong intro flash.
   const hasReports = reports ? reports.some(r => r.status === "done") : true;
-  return <SymptomChecker key={report ?? "none"} fromReports={from === "insights"} reportId={report} hasReports={hasReports} about={profileLines(readProfile(user.user_metadata))} />;
+  return <SymptomChecker key={report ?? "none"} fromReports={from === "insights"} reportId={report} hasReports={hasReports} about={profileLines(readProfile(user.user_metadata))} immersive={!!report} />;
 }

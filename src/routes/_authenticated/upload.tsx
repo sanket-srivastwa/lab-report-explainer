@@ -4,6 +4,7 @@ import { useServerFn } from "@tanstack/react-start";
 import { processReport } from "@/lib/process-report.functions";
 import { processRecord } from "@/lib/process-record.functions";
 import { useState } from "react";
+import { ImmersiveShell } from "@/components/immersive-shell";
 import { ArrowLeft, CheckCircle2, FileSearch, FileUp, Loader2, Lock, Stethoscope } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
@@ -185,30 +186,33 @@ function UploadPage() {
   );
 }
 
-/** Shown after every upload: read the report on its own, or add symptoms so both are analysed together. */
+/** Shown after every upload, full-screen: read the report on its own, or add symptoms so both are analysed together. */
 function NextStep({ id, isLab, onAnother }: { id: string; isLab: boolean; onAnother: () => void }) {
   const navigate = useNavigate();
   const analyse = () => isLab ? navigate({ to: "/reports/$reportId", params: { reportId: id } }) : navigate({ to: "/records/$recordId", params: { recordId: id } });
+  const card = "group flex flex-col gap-3 rounded-3xl border p-7 text-left transition-all duration-300 hover:-translate-y-1 focus-visible:outline-2 focus-visible:outline-primary";
   return (
-    <div className="mx-auto max-w-2xl space-y-6">
-      <div className="space-y-2 text-center">
-        <CheckCircle2 className="mx-auto size-10 text-primary" aria-hidden />
-        <h1 className="text-2xl font-semibold text-foreground">Your report is uploaded</h1>
-        <p className="text-base text-muted-foreground">We've started reading it. What would you like to do next?</p>
+    <ImmersiveShell title="Report uploaded" stepKey="next" onClose={() => void analyse()} closeLabel="Close and open my report"
+      footer={<p className="text-center"><Button variant="link" className="text-muted-foreground" onClick={onAnother}>Upload another report</Button></p>}>
+      <div className="space-y-8">
+        <div className="space-y-3 text-center">
+          <div className="mx-auto flex size-16 items-center justify-center rounded-full bg-primary/15 shadow-[0_0_50px_-10px] shadow-primary"><CheckCircle2 className="size-8 text-primary" aria-hidden /></div>
+          <h2 className="text-3xl font-semibold tracking-tight sm:text-4xl">We're reading your report</h2>
+          <p className="text-lg text-muted-foreground">What would you like to do next?</p>
+        </div>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <button type="button" onClick={() => void navigate({ to: "/symptoms", search: { report: id } })} className={`${card} animate-emerge border-primary bg-primary/15 shadow-[0_0_40px_-12px] shadow-primary/70`}>
+            <Stethoscope className="size-9 text-primary transition-transform group-hover:scale-110" aria-hidden />
+            <span className="text-xl font-semibold">Add my symptoms too</span>
+            <span className="text-muted-foreground">A few questions about the results outside range, one at a time. Then your report and symptoms are analysed together.</span>
+          </button>
+          <button type="button" onClick={() => void analyse()} className={`${card} animate-emerge-late border-white/15 bg-white/[0.04] hover:border-white/35`}>
+            <FileSearch className="size-9 text-primary transition-transform group-hover:scale-110" aria-hidden />
+            <span className="text-xl font-semibold">Just analyse my report</span>
+            <span className="text-muted-foreground">See every result explained, what's outside range and how it compares with earlier reports.</span>
+          </button>
+        </div>
       </div>
-      <div className="grid gap-4 sm:grid-cols-2">
-        <button type="button" onClick={() => void analyse()} className="flex flex-col gap-2 rounded-2xl border border-border bg-card p-6 text-left shadow-card transition-colors hover:border-primary focus-visible:outline-2 focus-visible:outline-primary">
-          <FileSearch className="size-8 text-primary" aria-hidden />
-          <span className="text-lg font-semibold text-foreground">Analyse my report</span>
-          <span className="text-base text-muted-foreground">See every result explained, what's outside range and how it compares with earlier reports.</span>
-        </button>
-        <button type="button" onClick={() => void navigate({ to: "/symptoms", search: { report: id } })} className="flex flex-col gap-2 rounded-2xl border-2 border-primary bg-accent p-6 text-left shadow-card transition-colors hover:bg-accent/70 focus-visible:outline-2 focus-visible:outline-primary">
-          <Stethoscope className="size-8 text-primary" aria-hidden />
-          <span className="text-lg font-semibold text-foreground">Add my symptoms too</span>
-          <span className="text-base text-muted-foreground">Answer a few questions about the results outside range, one at a time, and get your report and symptoms analysed together.</span>
-        </button>
-      </div>
-      <p className="text-center"><Button variant="link" onClick={onAnother}>Upload another report</Button></p>
-    </div>
+    </ImmersiveShell>
   );
 }

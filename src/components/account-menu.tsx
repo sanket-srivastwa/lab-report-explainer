@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useRouterState } from "@tanstack/react-router";
-import { FileText, LogOut, UserRound } from "lucide-react";
+import { FileText, LogOut, Monitor, Moon, Sun, UserRound } from "lucide-react";
 import type { User } from "@supabase/supabase-js";
 import { Button } from "@/components/ui/button";
 import {
@@ -8,10 +8,15 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { firstName } from "@/lib/profile";
+import { applyTheme, readTheme, saveTheme, THEME_OPTIONS, type ThemeChoice } from "@/lib/theme";
+
+const THEME_ICON = { light: Sun, dark: Moon, system: Monitor } as const;
 
 export function AccountMenu({ user, onLogout }: { user: User; onLogout: () => Promise<void> }) {
   const [open, setOpen] = useState(false);
@@ -19,6 +24,16 @@ export function AccountMenu({ user, onLogout }: { user: User; onLogout: () => Pr
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pointerOpened = useRef(false);
   const location = useRouterState({ select: (state) => state.location.href });
+  const [theme, setTheme] = useState<ThemeChoice>("system");
+  useEffect(() => {
+    const t = readTheme();
+    setTheme(t);
+    // "Match my device" follows the system setting while the app is open.
+    const mq = window.matchMedia?.("(prefers-color-scheme: dark)");
+    const onChange = () => { if (readTheme() === "system") applyTheme("system"); };
+    mq?.addEventListener?.("change", onChange);
+    return () => mq?.removeEventListener?.("change", onChange);
+  }, []);
   const cancelClose = () => {
     if (timer.current) clearTimeout(timer.current);
     timer.current = null;
@@ -105,6 +120,19 @@ export function AccountMenu({ user, onLogout }: { user: User; onLogout: () => Pr
             My reports
           </Link>
         </DropdownMenuItem>
+        <DropdownMenuSeparator />
+        <DropdownMenuLabel className="px-3 pb-1 pt-2 text-sm font-medium text-muted-foreground">Theme</DropdownMenuLabel>
+        <DropdownMenuRadioGroup value={theme} onValueChange={(v) => { const t = v as ThemeChoice; setTheme(t); saveTheme(t); }}>
+          {THEME_OPTIONS.map(({ id, label }) => {
+            const Icon = THEME_ICON[id];
+            return (
+              <DropdownMenuRadioItem key={id} value={id} className="py-2 text-base hover:bg-accent" onSelect={(e) => e.preventDefault()}>
+                <Icon className="mr-2 size-4" aria-hidden />
+                {label}
+              </DropdownMenuRadioItem>
+            );
+          })}
+        </DropdownMenuRadioGroup>
         <DropdownMenuSeparator />
         <DropdownMenuItem
           className="px-3 py-2.5 text-base hover:bg-accent"
