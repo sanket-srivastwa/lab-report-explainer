@@ -28,7 +28,7 @@ export const processReport = createServerFn({ method: "POST" })
     let inserted: import("@/lib/report-pipeline.server").ExplainRow[] = [];
     let summary: Record<string, Json> = {};
     try {
-      const { GatewayError } = await import("@lovable.dev/ai-gateway");
+      const { AiError, aiErrorMessage } = await import("@/lib/ai.server");
       const { classifyResult, compareResult } = await import("@/lib/report-analysis");
       const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
       const bytes = await timer.time("file_download", async () => {
@@ -45,9 +45,9 @@ export const processReport = createServerFn({ method: "POST" })
       try {
         extracted = await extractReport(bytes, aliases ?? [], timer);
       } catch (error) {
-        if (error instanceof GatewayError) {
-          console.error("Report AI request failed", { code: error.code, status: error.httpStatus, ids: error.ids });
-          failure = error.httpStatus === 402 ? "Analysis is unavailable because the app's AI credits need replenishing." : "The analysis service is currently unavailable. Your PDF is saved; try again later.";
+        if (error instanceof AiError) {
+          console.error("Report AI request failed", { code: error.code, status: error.status, message: error.message });
+          failure = aiErrorMessage(error);
         }
         throw error;
       }

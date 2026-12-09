@@ -62,7 +62,7 @@ A result is compared with the most recent earlier-dated report that has the **sa
 
 - **App:** TanStack Start (React, TanStack Router and Query), TypeScript, Vite, Tailwind CSS, Recharts
 - **Backend:** Supabase (Auth, Postgres, Storage, Row Level Security)
-- **AI:** OpenAI models through the Lovable AI Gateway. Model names are set in `src/lib/report-pipeline.server.ts` and `src/lib/insights.server.ts`
+- **AI:** Groq or Google Gemini, called directly from the server through `src/lib/ai.server.ts` (no Lovable AI gateway). The provider and model names are chosen with environment variables, see "AI provider setup" below
 - **PDF handling:** `unpdf` for text and `pdf-lib` for single pages
 - **Testing:** Vitest and Testing Library
 - **Built and hosted with:** [Lovable](https://lovable.dev)
@@ -98,7 +98,26 @@ bun run dev            # or: npm run dev
 
 Other commands: `npm test` (run the tests), `npm run build` (production build), `npm run lint`.
 
-The app reads its Supabase connection from `.env` (`VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY`, `VITE_SUPABASE_PROJECT_ID`). These are public client values. To run the AI features yourself, provide the server-side AI gateway key as a secret and never commit it.
+The app reads its Supabase connection from `.env` (`VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY`, `VITE_SUPABASE_PROJECT_ID`). These are public client values. To run the AI features, add AI keys as described under "AI provider setup" and never commit them.
+
+## AI provider setup
+
+All AI calls go through `src/lib/ai.server.ts`. You can configure **several keys** for Groq and Gemini. For each request the app tries them in order and, if a key is rejected, out of quota, rate limited, or the provider is down, it switches to the next key or provider automatically. A failing key is skipped for a while (an hour if rejected, 1 to 15 minutes if rate limited, 30 seconds for outages), and healthy keys are used in rotation to spread free-tier quota.
+
+**Never commit API keys to this repository** (public or private). Git history keeps them forever, and providers' scanners revoke leaked keys. Keys come from these places, in this order:
+
+1. **The `ai_api_keys` database table (recommended).** Add, disable or reorder keys any time in the database's table editor, with no redeploy and nothing in the code. The table is readable only by the server (service role); no user can read it.
+2. **Server environment variables:** `GROQ_API_KEYS` / `GEMINI_API_KEYS` (comma or newline separated lists), or the single `GROQ_API_KEY` / `GEMINI_API_KEY`.
+
+Columns of `ai_api_keys`: `provider` (`groq` or `gemini`), `label` (any name you like), `api_key`, `priority` (lower runs first), `enabled`. Keys are cached for 60 seconds.
+
+Optional environment variables: `AI_PROVIDER` (`groq` or `gemini`, moves that provider's keys first) and `GROQ_MODEL_EXTRACT` / `GROQ_MODEL_EXPLAIN` / `GROQ_MODEL_INSIGHTS` and the `GEMINI_MODEL_*` equivalents. Defaults are in `ai.server.ts`; check the provider console, because model names and free limits change. See `.env.example`.
+
+Choosing providers:
+
+- **Groq** is text-only. Pages with no text layer (scans) are marked "needs review" unless at least one Gemini key is configured. Groq's terms say customer inputs and outputs are not used for training.
+- **Gemini** reads scanned PDF pages. On the **free tier** Google may use submitted content to improve its products, and human reviewers may read it. Use only synthetic or anonymised reports with free-tier Gemini keys; real patient data needs the paid tier or another arrangement. Note that a request falls over to Gemini when Groq keys fail, so a mix of both means report text may reach Gemini.
+- Free tiers are rate limited. When every key is out of quota the app shows "try again in a few minutes" and the PDF stays saved.
 
 ## Working with Lovable and GitHub
 

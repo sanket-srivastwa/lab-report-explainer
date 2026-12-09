@@ -1,0 +1,620 @@
+diff --git a/.env.example b/.env.example
+index b851aae..25725ca 100644
+--- a/.env.example
++++ b/.env.example
+@@ -1,16 +1,18 @@
+-# Server-side secrets for AI. Put real values in Lovable's secrets or a local .env.local (git-ignored).
+-# Never commit real keys. Do not prefix these with VITE_ (that would expose them to the browser).
++# Optional server-side settings for AI. Real API keys do NOT belong in this file or in git.
++# Preferred: add keys as rows in the ai_api_keys table (see README, "AI provider setup").
++# Alternative: set these as server secrets where the app runs (never prefix with VITE_).
+ 
+-# groq or gemini. If omitted, whichever key below is set is used (Groq first).
+-AI_PROVIDER=groq
++# groq or gemini. Moves that provider's keys to the front. Optional.
++# AI_PROVIDER=groq
+ 
+-# Free key: https://console.groq.com/keys
+-GROQ_API_KEY=
+-
+-# Free key: https://aistudio.google.com/apikey  (free tier content may be used by Google to improve products)
+-GEMINI_API_KEY=
++# Comma or newline separated lists. Free keys: https://console.groq.com/keys and https://aistudio.google.com/apikey
++# GROQ_API_KEYS=
++# GEMINI_API_KEYS=
+ 
+ # Optional model overrides (defaults live in src/lib/ai.server.ts)
+-# AI_MODEL_EXTRACT=
+-# AI_MODEL_EXPLAIN=
+-# AI_MODEL_INSIGHTS=
++# GROQ_MODEL_EXTRACT=
++# GROQ_MODEL_EXPLAIN=
++# GROQ_MODEL_INSIGHTS=
++# GEMINI_MODEL_EXTRACT=
++# GEMINI_MODEL_EXPLAIN=
++# GEMINI_MODEL_INSIGHTS=
+diff --git a/AGENTS.md b/AGENTS.md
+index 10d52ec..e46e350 100644
+--- a/AGENTS.md
++++ b/AGENTS.md
+@@ -51,4 +51,4 @@ use the editor.
+ 
+ - Insights pages share InsightsPage and ReportInsights; latest-report and report-specific routes use existing report queries, and only the dedicated page generates insights. Why: report previews must reuse saved content without starting generation.
+ 
+-- AI calls: every model request goes through src/lib/ai.server.ts (generateJson) to Groq or Gemini, chosen by AI_PROVIDER and the GROQ_API_KEY / GEMINI_API_KEY server secrets; report-pipeline.server.ts and insights.server.ts do not call providers directly, and the Lovable AI gateway is no longer used (this overrides the "AI gateway" line in the Lovable-managed block above). Groq cannot read PDF pages without a text layer, so those pages become needs-review rows; only Gemini reads scans. Why: the owner wants a free provider they control, and every AI response is validated with zod before use.
++- AI calls: every model request goes through src/lib/ai.server.ts (generateJson) to Groq or Gemini; report-pipeline.server.ts and insights.server.ts do not call providers directly, and the Lovable AI gateway is no longer used (this overrides the "AI gateway" line in the Lovable-managed block above). Several keys are supported with automatic failover (bad key, quota, outage): keys are read from the server-only ai_api_keys table (via supabaseAdmin, no user RLS policy) and then from GROQ_API_KEYS / GEMINI_API_KEYS env lists. Never commit keys, never log them, never expose them to browser code. Groq cannot read PDF pages without a text layer, so those pages become needs-review rows unless a Gemini key exists. Why: the owner wants free providers they control, keys changeable without redeploying, and every AI response validated with zod before use.
+diff --git a/README.md b/README.md
+index 4932fcd..3639851 100644
+--- a/README.md
++++ b/README.md
+@@ -98,24 +98,26 @@ bun run dev            # or: npm run dev
+ 
+ Other commands: `npm test` (run the tests), `npm run build` (production build), `npm run lint`.
+ 
+-The app reads its Supabase connection from `.env` (`VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY`, `VITE_SUPABASE_PROJECT_ID`). These are public client values. To run the AI features, add the server-side AI key described under "AI provider setup" as a secret and never commit it.
++The app reads its Supabase connection from `.env` (`VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY`, `VITE_SUPABASE_PROJECT_ID`). These are public client values. To run the AI features, add AI keys as described under "AI provider setup" and never commit them.
+ 
+ ## AI provider setup
+ 
+-All AI calls go through `src/lib/ai.server.ts`. Set these as **server secrets** (in Lovable: the project's secrets; locally: a `.env.local` file, which git ignores). See `.env.example`.
++All AI calls go through `src/lib/ai.server.ts`. You can configure **several keys** for Groq and Gemini. For each request the app tries them in order and, if a key is rejected, out of quota, rate limited, or the provider is down, it switches to the next key or provider automatically. A failing key is skipped for a while (an hour if rejected, 1 to 15 minutes if rate limited, 30 seconds for outages), and healthy keys are used in rotation to spread free-tier quota.
+ 
+-| Variable | Purpose |
+-|---|---|
+-| `AI_PROVIDER` | `groq` or `gemini`. If unset, the provider whose key is present is used (Groq first). |
+-| `GROQ_API_KEY` | Key from console.groq.com/keys |
+-| `GEMINI_API_KEY` | Key from aistudio.google.com/apikey |
+-| `AI_MODEL_EXTRACT`, `AI_MODEL_EXPLAIN`, `AI_MODEL_INSIGHTS` | Optional model overrides. Defaults are in `ai.server.ts`; check the provider console, because model names and free limits change. |
++**Never commit API keys to this repository** (public or private). Git history keeps them forever, and providers' scanners revoke leaked keys. Keys come from these places, in this order:
++
++1. **The `ai_api_keys` database table (recommended).** Add, disable or reorder keys any time in the database's table editor, with no redeploy and nothing in the code. The table is readable only by the server (service role); no user can read it.
++2. **Server environment variables:** `GROQ_API_KEYS` / `GEMINI_API_KEYS` (comma or newline separated lists), or the single `GROQ_API_KEY` / `GEMINI_API_KEY`.
++
++Columns of `ai_api_keys`: `provider` (`groq` or `gemini`), `label` (any name you like), `api_key`, `priority` (lower runs first), `enabled`. Keys are cached for 60 seconds.
++
++Optional environment variables: `AI_PROVIDER` (`groq` or `gemini`, moves that provider's keys first) and `GROQ_MODEL_EXTRACT` / `GROQ_MODEL_EXPLAIN` / `GROQ_MODEL_INSIGHTS` and the `GEMINI_MODEL_*` equivalents. Defaults are in `ai.server.ts`; check the provider console, because model names and free limits change. See `.env.example`.
+ 
+-Choosing a provider:
++Choosing providers:
+ 
+-- **Groq** is text-only. Pages of a PDF with no text layer (scans) are marked "needs review" instead of being read, and a PDF that is entirely scanned is rejected with a clear message. Groq's terms say customer inputs and outputs are not used for training.
+-- **Gemini** reads scanned PDF pages. On the **free tier** Google may use submitted content to improve its products, and human reviewers may read it. Use only synthetic or anonymised reports on the free tier; real patient data needs the paid tier or another arrangement.
+-- Free tiers are rate limited. When the limit is hit, the app shows "try again in a few minutes" and the PDF stays saved.
++- **Groq** is text-only. Pages with no text layer (scans) are marked "needs review" unless at least one Gemini key is configured. Groq's terms say customer inputs and outputs are not used for training.
++- **Gemini** reads scanned PDF pages. On the **free tier** Google may use submitted content to improve its products, and human reviewers may read it. Use only synthetic or anonymised reports with free-tier Gemini keys; real patient data needs the paid tier or another arrangement. Note that a request falls over to Gemini when Groq keys fail, so a mix of both means report text may reach Gemini.
++- Free tiers are rate limited. When every key is out of quota the app shows "try again in a few minutes" and the PDF stays saved.
+ 
+ ## Working with Lovable and GitHub
+ 
+diff --git a/src/lib/ai.server.ts b/src/lib/ai.server.ts
+index 3eef125..ab04c3e 100644
+--- a/src/lib/ai.server.ts
++++ b/src/lib/ai.server.ts
+@@ -2,13 +2,15 @@ import { z } from "zod";
+ 
+ /**
+  * Single entry point for every AI call in the app (server-side only).
+- * Replaces the Lovable AI gateway. Pick a provider with AI_PROVIDER=gemini|groq,
+- * or leave it unset and the provider whose key is present is used (Groq first).
+  *
+- * Secrets (never commit, never expose to the browser):
+- *   GROQ_API_KEY    from console.groq.com/keys
+- *   GEMINI_API_KEY  from aistudio.google.com/apikey
+- * Optional model overrides: AI_MODEL_EXTRACT, AI_MODEL_EXPLAIN, AI_MODEL_INSIGHTS.
++ * Several API keys can be configured, for Groq and Gemini. A request tries them in order and, when a key
++ * fails (bad key, quota or rate limit, outage), moves on to the next key or provider automatically.
++ *
++ * Where keys come from, in this order:
++ *   1. The `ai_api_keys` database table (read with the server-only service role; never reaches the browser).
++ *   2. Server environment variables: GROQ_API_KEYS / GEMINI_API_KEYS (comma or newline separated lists),
++ *      or the single GROQ_API_KEY / GEMINI_API_KEY.
++ * AI_PROVIDER=groq|gemini, if set, moves that provider's keys to the front. Never put keys in the repository.
+  */
+ export type AiProvider = "gemini" | "groq";
+ export type AiRole = "extract" | "explain" | "insights";
+@@ -21,27 +23,101 @@ export class AiError extends Error {
+   }
+ }
+ 
+-// Model IDs change over time: confirm them in the provider console and override with the env vars above.
++type Candidate = { provider: AiProvider; key: string; label: string };
++
++// Model IDs change over time: confirm them in the provider console and override with GROQ_MODEL_EXTRACT etc.
+ const DEFAULT_MODELS: Record<AiProvider, Record<AiRole, string>> = {
+   gemini: { extract: "gemini-2.5-flash", explain: "gemini-2.5-flash-lite", insights: "gemini-2.5-flash" },
+   groq: { extract: "openai/gpt-oss-120b", explain: "openai/gpt-oss-20b", insights: "openai/gpt-oss-120b" },
+ };
+-const ENV_MODEL: Record<AiRole, string> = { extract: "AI_MODEL_EXTRACT", explain: "AI_MODEL_EXPLAIN", insights: "AI_MODEL_INSIGHTS" };
++const PROVIDERS: AiProvider[] = ["groq", "gemini"];
+ 
+ const env = (name: string) => (typeof process !== "undefined" ? process.env[name]?.trim() || undefined : undefined);
++const splitKeys = (v: string | undefined) => (v ?? "").split(/[\s,;]+/).map(s => s.trim()).filter(Boolean);
++
++export const modelFor = (role: AiRole, provider: AiProvider) => env(`${provider.toUpperCase()}_MODEL_${role.toUpperCase()}`) ?? DEFAULT_MODELS[provider][role];
++
++// ---- key sources ----
++
++function envCandidates(): Candidate[] {
++  return PROVIDERS.flatMap(provider => {
++    const up = provider.toUpperCase();
++    const keys = [...new Set([...splitKeys(env(`${up}_API_KEYS`)), ...splitKeys(env(`${up}_API_KEY`))])];
++    return keys.map((key, i) => ({ provider, key, label: `${provider} env #${i + 1}` }));
++  });
++}
++
++type KeyRow = { provider: string; label: string | null; api_key: string; enabled: boolean | null };
++type KeyTable = { from(t: string): { select(c: string): { eq(c: string, v: boolean): { order(c: string, o: { ascending: boolean }): PromiseLike<{ data: KeyRow[] | null; error: unknown }> } } } };
++const DB_TTL_MS = 60_000;
++let dbCache: { at: number; rows: Candidate[] } | null = null;
+ 
+-export function aiProvider(): AiProvider {
+-  const chosen = env("AI_PROVIDER")?.toLowerCase();
+-  if (chosen === "gemini" || chosen === "groq") return chosen;
+-  if (chosen) throw new AiError("not_configured", `AI_PROVIDER must be "gemini" or "groq", not "${chosen}".`);
+-  if (env("GROQ_API_KEY")) return "groq";
+-  if (env("GEMINI_API_KEY")) return "gemini";
+-  throw new AiError("not_configured", "No AI key found. Set GROQ_API_KEY or GEMINI_API_KEY as a server secret.");
++/** Keys stored in the `ai_api_keys` table. A missing table or failed read just means "no database keys". */
++async function dbCandidates(): Promise<Candidate[]> {
++  if (dbCache && Date.now() - dbCache.at < DB_TTL_MS) return dbCache.rows;
++  let rows: Candidate[] = [];
++  try {
++    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
++    const { data, error } = await (supabaseAdmin as unknown as KeyTable).from("ai_api_keys").select("provider, label, api_key, enabled").eq("enabled", true).order("priority", { ascending: true });
++    if (error) throw error;
++    rows = (data ?? []).filter(r => (r.provider === "groq" || r.provider === "gemini") && r.api_key.trim())
++      .map((r, i) => ({ provider: r.provider as AiProvider, key: r.api_key.trim(), label: `${r.provider} db ${r.label?.trim() || `#${i + 1}`}` }));
++  } catch {
++    console.warn("[ai] could not read ai_api_keys; using environment keys only");
++  }
++  dbCache = { at: Date.now(), rows };
++  return rows;
++}
++
++async function loadCandidates(): Promise<Candidate[]> {
++  const preferred = env("AI_PROVIDER")?.toLowerCase();
++  if (preferred && preferred !== "groq" && preferred !== "gemini") throw new AiError("not_configured", `AI_PROVIDER must be "gemini" or "groq", not "${preferred}".`);
++  const seen = new Set<string>();
++  const all = [...(await dbCandidates()), ...envCandidates()].filter(c => { const id = `${c.provider}:${c.key}`; if (seen.has(id)) return false; seen.add(id); return true; });
++  return preferred ? [...all.filter(c => c.provider === preferred), ...all.filter(c => c.provider !== preferred)] : all;
+ }
+ 
+-/** Groq's chat API is text-only, so pages without a text layer (scans) can only be read with Gemini. */
+-export const aiSupportsPdf = () => aiProvider() === "gemini";
+-export const modelFor = (role: AiRole) => env(ENV_MODEL[role]) ?? DEFAULT_MODELS[aiProvider()][role];
++/** Groq's chat API is text-only, so reading pages without a text layer (scans) needs at least one Gemini key. */
++export async function aiSupportsPdf() { return (await loadCandidates()).some(c => c.provider === "gemini"); }
++
++// ---- key health (per server instance) ----
++
++const idOf = (c: Candidate) => `${c.provider}:${c.key}`;
++const cooldownUntil = new Map<string, number>();
++const strikes = new Map<string, number>();
++let rotation = 0;
++
++/** Test helper: forget cached keys and key health. */
++export function resetAiState() { dbCache = null; cooldownUntil.clear(); strikes.clear(); rotation = 0; }
++
++function markOk(c: Candidate) { strikes.delete(idOf(c)); cooldownUntil.delete(idOf(c)); }
++function markFailed(c: Candidate, e: AiError) {
++  const id = idOf(c);
++  let ms = 0;
++  if (e.code === "auth") ms = 60 * 60_000;
++  else if (e.code === "rate_limited") { const n = (strikes.get(id) ?? 0) + 1; strikes.set(id, n); ms = Math.min(60_000 * 2 ** (n - 1), 15 * 60_000); }
++  else if (e.code === "http") ms = 30_000;
++  if (ms) cooldownUntil.set(id, Date.now() + ms);
++}
++
++/** Healthy keys first (rotating within the leading provider to spread quota), keys cooling down last. */
++function plan(all: Candidate[], needsPdf: boolean): Candidate[] {
++  const usable = all.filter(c => !needsPdf || c.provider === "gemini");
++  const now = Date.now();
++  const healthy = usable.filter(c => (cooldownUntil.get(idOf(c)) ?? 0) <= now);
++  const cooling = usable.filter(c => !healthy.includes(c)).sort((a, b) => (cooldownUntil.get(idOf(a)) ?? 0) - (cooldownUntil.get(idOf(b)) ?? 0));
++  const lead = healthy[0]?.provider;
++  const group = healthy.filter(c => c.provider === lead);
++  const k = group.length ? rotation++ % group.length : 0;
++  return [...group.slice(k), ...group.slice(0, k), ...healthy.filter(c => c.provider !== lead), ...cooling];
++}
++
++function pickError(errors: AiError[]): AiError {
++  if (errors.every(e => e.code === "auth")) return errors[0]!;
++  return errors.find(e => e.code === "rate_limited") ?? errors[errors.length - 1]!;
++}
++
++// ---- one request to one key ----
+ 
+ export type GenerateJsonOptions<T> = {
+   role: AiRole;
+@@ -56,7 +132,6 @@ export type GenerateJsonOptions<T> = {
+ 
+ const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
+ const REQUEST_TIMEOUT_MS = 90_000;
+-const MAX_ATTEMPTS = 3;
+ 
+ function jsonSchemaFor(schema: z.ZodType) {
+   const { $schema: _omit, ...rest } = z.toJSONSchema(schema) as Record<string, unknown>;
+@@ -69,19 +144,19 @@ export function parseModelJson(raw: string): unknown {
+   return JSON.parse(trimmed);
+ }
+ 
+-async function post(url: string, headers: Record<string, string>, body: unknown) {
++async function post(url: string, headers: Record<string, string>, body: unknown, maxAttempts: number) {
+   for (let attempt = 1; ; attempt++) {
+     let res: Response;
+     try {
+       res = await fetch(url, { method: "POST", headers: { "content-type": "application/json", ...headers }, body: JSON.stringify(body), signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
+     } catch (error) {
+-      if (attempt >= MAX_ATTEMPTS) throw new AiError("http", `AI request failed: ${error instanceof Error ? error.name : "network error"}`);
++      if (attempt >= maxAttempts) throw new AiError("http", `AI request failed: ${error instanceof Error ? error.name : "network error"}`);
+       await sleep(1000 * attempt);
+       continue;
+     }
+     if (res.ok) return res;
+     const retryable = res.status === 429 || res.status >= 500;
+-    if (retryable && attempt < MAX_ATTEMPTS) {
++    if (retryable && attempt < maxAttempts) {
+       const wait = Number(res.headers.get("retry-after"));
+       await sleep(Number.isFinite(wait) && res.headers.has("retry-after") ? Math.min(wait, 10) * 1000 : 1500 * attempt);
+       continue;
+@@ -102,26 +177,21 @@ async function errorFrom(res: Response): Promise<AiError> {
+ const withSchemaInPrompt = (instructions: string, jsonSchema: unknown) =>
+   `${instructions}\n\nReturn ONLY a JSON object (no markdown) that matches this JSON Schema:\n${JSON.stringify(jsonSchema)}`;
+ 
+-async function callGemini<T>(o: GenerateJsonOptions<T>, useSchema: boolean) {
+-  const key = env("GEMINI_API_KEY");
+-  if (!key) throw new AiError("not_configured", "GEMINI_API_KEY is not set.");
++function callGemini<T>(c: Candidate, o: GenerateJsonOptions<T>, useSchema: boolean, attempts: number) {
+   const jsonSchema = jsonSchemaFor(o.schema);
+   const parts: unknown[] = [{ text: o.text }];
+   if (o.pdfBase64) parts.push({ inlineData: { mimeType: "application/pdf", data: o.pdfBase64 } });
+-  const res = await post(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelFor(o.role))}:generateContent`, { "x-goog-api-key": key }, {
++  return post(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelFor(o.role, "gemini"))}:generateContent`, { "x-goog-api-key": c.key }, {
+     systemInstruction: { parts: [{ text: useSchema ? o.instructions : withSchemaInPrompt(o.instructions, jsonSchema) }] },
+     contents: [{ role: "user", parts }],
+     generationConfig: { temperature: 0, responseMimeType: "application/json", ...(useSchema ? { responseJsonSchema: jsonSchema } : {}) },
+-  });
+-  return res;
++  }, attempts);
+ }
+ 
+-async function callGroq<T>(o: GenerateJsonOptions<T>, useSchema: boolean) {
+-  const key = env("GROQ_API_KEY");
+-  if (!key) throw new AiError("not_configured", "GROQ_API_KEY is not set.");
++function callGroq<T>(c: Candidate, o: GenerateJsonOptions<T>, useSchema: boolean, attempts: number) {
+   const jsonSchema = jsonSchemaFor(o.schema);
+-  const res = await post("https://api.groq.com/openai/v1/chat/completions", { authorization: `Bearer ${key}` }, {
+-    model: modelFor(o.role),
++  return post("https://api.groq.com/openai/v1/chat/completions", { authorization: `Bearer ${c.key}` }, {
++    model: modelFor(o.role, "groq"),
+     temperature: 0,
+     messages: [
+       { role: "system", content: useSchema ? o.instructions : withSchemaInPrompt(o.instructions, jsonSchema) },
+@@ -129,8 +199,7 @@ async function callGroq<T>(o: GenerateJsonOptions<T>, useSchema: boolean) {
+     ],
+     // strict:false works on every model that supports json_schema; zod below is the real check.
+     response_format: useSchema ? { type: "json_schema", json_schema: { name: o.schemaName, strict: false, schema: jsonSchema } } : { type: "json_object" },
+-  });
+-  return res;
++  }, attempts);
+ }
+ 
+ function textFromResponse(provider: AiProvider, data: unknown): string {
+@@ -146,16 +215,13 @@ function textFromResponse(provider: AiProvider, data: unknown): string {
+   return text;
+ }
+ 
+-/** Calls the configured provider and returns output validated against the zod schema. */
+-export async function generateJson<T>(o: GenerateJsonOptions<T>): Promise<T> {
+-  const provider = aiProvider();
+-  if (o.pdfBase64 && provider !== "gemini") throw new AiError("unsupported_pdf", "Reading PDF pages without a text layer needs AI_PROVIDER=gemini.");
+-  const call = provider === "gemini" ? callGemini : callGroq;
+-  let res = await call(o, true);
++async function runOne<T>(c: Candidate, o: GenerateJsonOptions<T>, attempts: number): Promise<T> {
++  const call = c.provider === "gemini" ? callGemini : callGroq;
++  let res = await call(c, o, true, attempts);
+   // Some models reject schema-constrained output: retry once in plain JSON mode with the schema in the prompt.
+-  if (res.status === 400) res = await call(o, false);
++  if (res.status === 400) res = await call(c, o, false, attempts);
+   if (!res.ok) throw await errorFrom(res);
+-  const text = textFromResponse(provider, await res.json());
++  const text = textFromResponse(c.provider, await res.json());
+   let parsed: unknown;
+   try { parsed = parseModelJson(text); } catch { throw new AiError("bad_response", "AI returned text that is not valid JSON."); }
+   const checked = o.schema.safeParse(parsed);
+@@ -163,13 +229,36 @@ export async function generateJson<T>(o: GenerateJsonOptions<T>): Promise<T> {
+   return checked.data;
+ }
+ 
++/** Calls the configured keys in order, failing over to the next on error, and returns zod-validated output. */
++export async function generateJson<T>(o: GenerateJsonOptions<T>): Promise<T> {
++  const all = await loadCandidates();
++  if (all.length === 0) throw new AiError("not_configured", "No AI key found. Add one to the ai_api_keys table or set GROQ_API_KEY(S) / GEMINI_API_KEY(S) as a server secret.");
++  const order = plan(all, !!o.pdfBase64);
++  if (order.length === 0) throw new AiError("unsupported_pdf", "Reading PDF pages without a text layer needs a Gemini key.");
++  const errors: AiError[] = [];
++  for (const [i, c] of order.entries()) {
++    try {
++      // Fail over at once while other keys remain; only the last key is worth retrying a rate limit on.
++      const out = await runOne(c, o, i === order.length - 1 ? 3 : 1);
++      markOk(c);
++      return out;
++    } catch (error) {
++      if (!(error instanceof AiError)) throw error;
++      errors.push(error);
++      markFailed(c, error);
++      console.warn("[ai] key failed", { key: c.label, code: error.code, status: error.status, next: i < order.length - 1 });
++    }
++  }
++  throw pickError(errors);
++}
++
+ /** User-facing wording for a failed request. Never includes provider details. */
+ export function aiErrorMessage(error: AiError): string {
+   switch (error.code) {
+     case "not_configured": return "AI analysis isn't set up on the server yet. Your PDF is saved; add an API key and try again.";
+-    case "unsupported_pdf": return "This PDF is a scan with no readable text, and the current AI provider can't read scans. Your PDF is saved.";
+-    case "rate_limited": return "The free AI quota is used up for now. Your PDF is saved; try again in a few minutes.";
+-    case "auth": return "The AI provider rejected the server's API key. Your PDF is saved; check the key and try again.";
++    case "unsupported_pdf": return "This PDF is a scan with no readable text, and none of the configured AI keys can read scans. Your PDF is saved.";
++    case "rate_limited": return "The free AI quota is used up on every configured key for now. Your PDF is saved; try again in a few minutes.";
++    case "auth": return "The AI provider rejected the server's API keys. Your PDF is saved; check the keys and try again.";
+     default: return "The analysis service is currently unavailable. Your PDF is saved; try again later.";
+   }
+ }
+diff --git a/src/lib/report-pipeline.server.ts b/src/lib/report-pipeline.server.ts
+index c59b372..6c7c5f7 100644
+--- a/src/lib/report-pipeline.server.ts
++++ b/src/lib/report-pipeline.server.ts
+@@ -64,7 +64,7 @@ export async function extractReport(bytes: Uint8Array, aliases: unknown, timer:
+   const pages = await timer.time("pdf_text_extraction", () => readPdfPages(bytes));
+   const relevant = relevantPages(pages);
+   // Providers without PDF input (Groq) cannot read scanned pages: mark them "needs review" instead of guessing.
+-  const canReadScans = aiSupportsPdf();
++  const canReadScans = await aiSupportsPdf();
+   const scanned = canReadScans ? [] : relevant.filter(p => !hasTextLayer(p));
+   const chunks = chunkPages(canReadScans ? relevant : relevant.filter(hasTextLayer));
+   let aiFailure = null as AiError | null;
+diff --git a/src/test/ai-pipeline.test.ts b/src/test/ai-pipeline.test.ts
+index c64a514..a0a94ca 100644
+--- a/src/test/ai-pipeline.test.ts
++++ b/src/test/ai-pipeline.test.ts
+@@ -2,8 +2,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+ import { PDFDocument, StandardFonts } from "pdf-lib";
+ import { explainBatch, extractReport, stageTimer } from "@/lib/report-pipeline.server";
+ import { generateInsightsJson } from "@/lib/insights.server";
++import { resetAiState } from "@/lib/ai.server";
+ 
+-const KEYS = ["AI_PROVIDER", "GROQ_API_KEY", "GEMINI_API_KEY"];
++const KEYS = ["AI_PROVIDER", "GROQ_API_KEY", "GROQ_API_KEYS", "GEMINI_API_KEY", "GEMINI_API_KEYS"];
+ const reply = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } });
+ const groq = (obj: unknown) => reply({ choices: [{ message: { content: JSON.stringify(obj) } }] });
+ 
+@@ -15,7 +16,7 @@ async function pdf(pages: string[]) {
+ const row = { test_name: "Hemoglobin", test_key: "hemoglobin", value_raw: "14.2", value_numeric: 14.2, unit: "g/dL", ref_low: 13, ref_high: 17, confidence: 0.95, critical_flag: false };
+ 
+ let fetchMock: ReturnType<typeof vi.fn>;
+-beforeEach(() => { KEYS.forEach(k => delete process.env[k]); process.env["AI_PROVIDER"] = "groq"; process.env["GROQ_API_KEY"] = "k"; fetchMock = vi.fn(); vi.stubGlobal("fetch", fetchMock); });
++beforeEach(() => { resetAiState(); KEYS.forEach(k => delete process.env[k]); process.env["AI_PROVIDER"] = "groq"; process.env["GROQ_API_KEY"] = "k"; fetchMock = vi.fn(); vi.stubGlobal("fetch", fetchMock); });
+ afterEach(() => { vi.unstubAllGlobals(); KEYS.forEach(k => delete process.env[k]); });
+ 
+ describe("pipeline on the new AI provider", () => {
+diff --git a/src/test/ai-provider.test.ts b/src/test/ai-provider.test.ts
+index 3c3b133..9e26c66 100644
+--- a/src/test/ai-provider.test.ts
++++ b/src/test/ai-provider.test.ts
+@@ -1,98 +1,151 @@
+ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+ import { z } from "zod";
+-import { aiErrorMessage, AiError, aiProvider, aiSupportsPdf, generateJson, modelFor, parseModelJson } from "@/lib/ai.server";
++import { aiErrorMessage, AiError, aiSupportsPdf, generateJson, modelFor, parseModelJson, resetAiState } from "@/lib/ai.server";
++
++// The key table, as the server-only Supabase client would return it.
++let dbResult: { data: unknown[] | null; error: unknown } = { data: [], error: null };
++vi.mock("@/integrations/supabase/client.server", () => ({
++  supabaseAdmin: { from: () => ({ select: () => ({ eq: () => ({ order: () => Promise.resolve(dbResult) }) }) }) },
++}));
+ 
+ const schema = z.object({ ok: z.boolean(), note: z.string().nullable() });
+ const opts = { role: "explain" as const, instructions: "Be brief.", text: "{\"x\":1}", schema, schemaName: "demo" };
+-const KEYS = ["AI_PROVIDER", "GROQ_API_KEY", "GEMINI_API_KEY", "AI_MODEL_EXTRACT", "AI_MODEL_EXPLAIN", "AI_MODEL_INSIGHTS"];
++const KEYS = ["AI_PROVIDER", "GROQ_API_KEY", "GROQ_API_KEYS", "GEMINI_API_KEY", "GEMINI_API_KEYS", "GROQ_MODEL_EXPLAIN"];
+ const geminiBody = (text: string) => ({ candidates: [{ content: { parts: [{ text }] } }] });
+ const groqBody = (text: string) => ({ choices: [{ message: { content: text } }] });
+ const reply = (body: unknown, status = 200, headers: Record<string, string> = {}) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", ...headers } });
++const GOOD = '{"ok":true,"note":null}';
++const bearerOf = (call: unknown[]) => String(((call[1] as RequestInit).headers as Record<string, string>)["authorization"]);
++const urlOf = (call: unknown[]) => String(call[0]);
+ 
+ let fetchMock: ReturnType<typeof vi.fn>;
+-beforeEach(() => { KEYS.forEach(k => delete process.env[k]); fetchMock = vi.fn(); vi.stubGlobal("fetch", fetchMock); });
+-afterEach(() => { vi.unstubAllGlobals(); KEYS.forEach(k => delete process.env[k]); });
++beforeEach(() => { KEYS.forEach(k => delete process.env[k]); dbResult = { data: [], error: null }; resetAiState(); fetchMock = vi.fn(); vi.stubGlobal("fetch", fetchMock); vi.spyOn(console, "warn").mockImplementation(() => {}); });
++afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); KEYS.forEach(k => delete process.env[k]); });
+ 
+-describe("provider selection", () => {
+-  it("fails clearly when no key is set", () => { expect(() => aiProvider()).toThrowError(/No AI key/); });
+-  it("uses whichever key exists, Groq first, and honours AI_PROVIDER", () => {
+-    process.env["GEMINI_API_KEY"] = "g"; expect(aiProvider()).toBe("gemini");
+-    process.env["GROQ_API_KEY"] = "q"; expect(aiProvider()).toBe("groq");
+-    process.env["AI_PROVIDER"] = "gemini"; expect(aiProvider()).toBe("gemini");
+-    process.env["AI_PROVIDER"] = "openai"; expect(() => aiProvider()).toThrowError(/must be/);
+-  });
+-  it("only Gemini reads scanned PDF pages, and models can be overridden", () => {
+-    process.env["AI_PROVIDER"] = "groq"; expect(aiSupportsPdf()).toBe(false);
+-    process.env["AI_PROVIDER"] = "gemini"; expect(aiSupportsPdf()).toBe(true);
+-    process.env["AI_MODEL_EXPLAIN"] = "my-model"; expect(modelFor("explain")).toBe("my-model");
++describe("key sources", () => {
++  it("fails clearly when no key exists anywhere", async () => { await expect(generateJson(opts)).rejects.toMatchObject({ code: "not_configured" }); });
++  it("rejects an invalid AI_PROVIDER", async () => { process.env["AI_PROVIDER"] = "openai"; process.env["GROQ_API_KEY"] = "q"; await expect(generateJson(opts)).rejects.toMatchObject({ code: "not_configured" }); });
++  it("reads comma/newline separated key lists and the single-key variable", async () => {
++    process.env["GROQ_API_KEYS"] = "a1, a2\na3"; process.env["GROQ_API_KEY"] = "a4";
++    fetchMock.mockImplementation(async () => reply({ error: {} }, 401));
++    await generateJson(opts).catch(() => {});
++    expect(fetchMock.mock.calls.map(bearerOf)).toEqual(["Bearer a1", "Bearer a2", "Bearer a3", "Bearer a4"]);
++  });
++  it("uses keys from the database table first, then environment keys, ignoring disabled/invalid rows", async () => {
++    dbResult = { data: [{ provider: "groq", label: "main", api_key: " db-key ", enabled: true }, { provider: "other", label: "x", api_key: "bad", enabled: true }, { provider: "groq", label: "blank", api_key: "  ", enabled: true }], error: null };
++    process.env["GROQ_API_KEY"] = "env-key";
++    fetchMock.mockImplementation(async () => reply({ error: {} }, 401));
++    await generateJson(opts).catch(() => {});
++    expect(fetchMock.mock.calls.map(bearerOf)).toEqual(["Bearer db-key", "Bearer env-key"]);
++  });
++  it("falls back to environment keys when the table is missing", async () => {
++    dbResult = { data: null, error: { message: "relation does not exist" } };
++    process.env["GROQ_API_KEY"] = "env-key"; fetchMock.mockResolvedValueOnce(reply(groqBody(GOOD)));
++    expect(await generateJson(opts)).toEqual({ ok: true, note: null });
++  });
++  it("AI_PROVIDER moves that provider's keys to the front; models can be overridden per provider", async () => {
++    process.env["GROQ_API_KEY"] = "q"; process.env["GEMINI_API_KEY"] = "g"; process.env["AI_PROVIDER"] = "gemini";
++    fetchMock.mockResolvedValueOnce(reply(geminiBody(GOOD)));
++    await generateJson(opts);
++    expect(urlOf(fetchMock.mock.calls[0]!)).toContain("generativelanguage.googleapis.com");
++    process.env["GROQ_MODEL_EXPLAIN"] = "my-model"; expect(modelFor("explain", "groq")).toBe("my-model");
++  });
++  it("only a Gemini key can read scanned pages", async () => {
++    process.env["GROQ_API_KEY"] = "q"; expect(await aiSupportsPdf()).toBe(false);
++    resetAiState(); process.env["GEMINI_API_KEY"] = "g"; expect(await aiSupportsPdf()).toBe(true);
+   });
+ });
+ 
+-describe("Gemini", () => {
+-  beforeEach(() => { process.env["AI_PROVIDER"] = "gemini"; process.env["GEMINI_API_KEY"] = "gem-key"; });
+-  it("sends the key in a header (never the URL), the schema, and the PDF", async () => {
+-    fetchMock.mockResolvedValueOnce(reply(geminiBody('{"ok":true,"note":null}')));
+-    const out = await generateJson({ ...opts, pdfBase64: "QUJD" });
+-    expect(out).toEqual({ ok: true, note: null });
++describe("automatic failover", () => {
++  it("moves to the next key when one is rejected, and remembers the bad key", async () => {
++    process.env["GROQ_API_KEYS"] = "bad,good";
++    fetchMock.mockImplementation(async (_u: unknown, init: RequestInit) => ((init.headers as Record<string, string>)["authorization"] === "Bearer bad" ? reply({ error: { message: "invalid" } }, 401) : reply(groqBody(GOOD))));
++    expect(await generateJson(opts)).toEqual({ ok: true, note: null });
++    expect(fetchMock.mock.calls.map(bearerOf)).toEqual(["Bearer bad", "Bearer good"]);
++    fetchMock.mockClear();
++    await generateJson(opts); await generateJson(opts);
++    expect(fetchMock.mock.calls.map(bearerOf)).toEqual(["Bearer good", "Bearer good"]);
++  });
++  it("fails over on a rate limit immediately instead of waiting, even across providers", async () => {
++    process.env["GROQ_API_KEY"] = "q"; process.env["GEMINI_API_KEY"] = "g";
++    fetchMock.mockImplementation(async (url: string) => (String(url).includes("groq.com") ? reply({ error: { message: "quota" } }, 429, { "retry-after": "30" }) : reply(geminiBody(GOOD))));
++    const started = Date.now();
++    expect(await generateJson(opts)).toEqual({ ok: true, note: null });
++    expect(Date.now() - started).toBeLessThan(1000);
++    expect(fetchMock).toHaveBeenCalledTimes(2);
++  });
++  it("fails over on server errors and on output that does not match the schema", async () => {
++    process.env["GROQ_API_KEYS"] = "a,b,c";
++    fetchMock.mockResolvedValueOnce(reply({}, 503)).mockResolvedValueOnce(reply(groqBody('{"ok":"yes"}'))).mockResolvedValueOnce(reply(groqBody(GOOD)));
++    expect(await generateJson(opts)).toEqual({ ok: true, note: null });
++    expect(fetchMock).toHaveBeenCalledTimes(3);
++  });
++  it("spreads load by rotating through healthy keys", async () => {
++    process.env["GROQ_API_KEYS"] = "a,b"; fetchMock.mockImplementation(async () => reply(groqBody(GOOD)));
++    for (let i = 0; i < 4; i++) await generateJson(opts);
++    expect(fetchMock.mock.calls.map(bearerOf)).toEqual(["Bearer a", "Bearer b", "Bearer a", "Bearer b"]);
++  });
++  it("retries a rate limit only on the last remaining key", async () => {
++    process.env["GROQ_API_KEY"] = "only";
++    fetchMock.mockResolvedValueOnce(reply({ error: {} }, 429, { "retry-after": "0" })).mockResolvedValueOnce(reply(groqBody(GOOD)));
++    expect(await generateJson(opts)).toEqual({ ok: true, note: null });
++    expect(fetchMock).toHaveBeenCalledTimes(2);
++  });
++  it("reports rate limiting (not a generic error) when every key is out of quota, without provider text", async () => {
++    process.env["GROQ_API_KEYS"] = "a,b"; process.env["GEMINI_API_KEY"] = "g";
++    fetchMock.mockImplementation(async () => reply({ error: { message: "quota detail" } }, 429, { "retry-after": "0" }));
++    const err = await generateJson(opts).catch(e => e as AiError);
++    expect(err).toMatchObject({ code: "rate_limited", status: 429 });
++    expect(aiErrorMessage(err as AiError)).not.toContain("quota detail");
++  });
++  it("reports an auth problem only when every key was rejected", async () => {
++    process.env["GROQ_API_KEYS"] = "a,b"; fetchMock.mockImplementation(async () => reply({ error: { message: "invalid" } }, 401));
++    await expect(generateJson(opts)).rejects.toMatchObject({ code: "auth" });
++  });
++  it("never writes API keys to the logs", async () => {
++    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
++    process.env["GROQ_API_KEYS"] = "secret-key-1,secret-key-2"; fetchMock.mockImplementation(async () => reply({ error: {} }, 401));
++    await generateJson(opts).catch(() => {});
++    expect(JSON.stringify(warn.mock.calls)).not.toContain("secret-key");
++  });
++});
++
++describe("requests", () => {
++  it("Gemini: key in a header (never the URL), schema, inline PDF, and only Gemini keys receive a PDF", async () => {
++    process.env["GROQ_API_KEY"] = "q"; process.env["GEMINI_API_KEY"] = "gem-key";
++    fetchMock.mockResolvedValueOnce(reply(geminiBody(GOOD)));
++    expect(await generateJson({ ...opts, pdfBase64: "QUJD" })).toEqual({ ok: true, note: null });
+     const [url, init] = fetchMock.mock.calls[0]!;
+     expect(String(url)).toContain("generativelanguage.googleapis.com/v1beta/models/");
+     expect(String(url)).not.toContain("gem-key");
+     expect((init as RequestInit).headers).toMatchObject({ "x-goog-api-key": "gem-key" });
+     const body = JSON.parse((init as RequestInit).body as string);
+-    expect(body.generationConfig.responseMimeType).toBe("application/json");
+     expect(body.generationConfig.responseJsonSchema.properties.ok).toBeTruthy();
+     expect(body.generationConfig.responseJsonSchema.$schema).toBeUndefined();
+     expect(body.contents[0].parts[1].inlineData).toEqual({ mimeType: "application/pdf", data: "QUJD" });
+   });
+-  it("retries once without the schema when the model rejects it (HTTP 400)", async () => {
++  it("refuses a PDF request when only Groq keys exist", async () => {
++    process.env["GROQ_API_KEY"] = "q";
++    await expect(generateJson({ ...opts, pdfBase64: "QUJD" })).rejects.toMatchObject({ code: "unsupported_pdf" });
++    expect(fetchMock).not.toHaveBeenCalled();
++  });
++  it("Gemini retries once without the schema when the model rejects it (HTTP 400)", async () => {
++    process.env["GEMINI_API_KEY"] = "g";
+     fetchMock.mockResolvedValueOnce(reply({ error: { message: "bad schema" } }, 400)).mockResolvedValueOnce(reply(geminiBody('```json\n{"ok":false,"note":"x"}\n```')));
+     expect(await generateJson(opts)).toEqual({ ok: false, note: "x" });
+     const second = JSON.parse((fetchMock.mock.calls[1]![1] as RequestInit).body as string);
+     expect(second.generationConfig.responseJsonSchema).toBeUndefined();
+     expect(second.systemInstruction.parts[0].text).toContain("JSON Schema");
+   });
+-});
+-
+-describe("Groq", () => {
+-  beforeEach(() => { process.env["AI_PROVIDER"] = "groq"; process.env["GROQ_API_KEY"] = "groq-key"; });
+-  it("calls the OpenAI-compatible endpoint with a bearer key and validates with zod", async () => {
+-    fetchMock.mockResolvedValueOnce(reply(groqBody('{"ok":true,"note":"hi"}')));
+-    expect(await generateJson(opts)).toEqual({ ok: true, note: "hi" });
+-    const [url, init] = fetchMock.mock.calls[0]!;
+-    expect(String(url)).toBe("https://api.groq.com/openai/v1/chat/completions");
+-    expect((init as RequestInit).headers).toMatchObject({ authorization: "Bearer groq-key" });
+-    const body = JSON.parse((init as RequestInit).body as string);
+-    expect(body.response_format.type).toBe("json_schema");
+-    expect(body.messages.map((m: { role: string }) => m.role)).toEqual(["system", "user"]);
+-  });
+-  it("falls back to json_object mode when json_schema is unsupported", async () => {
+-    fetchMock.mockResolvedValueOnce(reply({ error: { message: "This model does not support response format json_schema" } }, 400)).mockResolvedValueOnce(reply(groqBody('{"ok":true,"note":null}')));
++  it("Groq: OpenAI-compatible endpoint, bearer key, json_schema, then json_object when unsupported", async () => {
++    process.env["GROQ_API_KEY"] = "groq-key";
++    fetchMock.mockResolvedValueOnce(reply({ error: { message: "does not support response format json_schema" } }, 400)).mockResolvedValueOnce(reply(groqBody(GOOD)));
+     await generateJson(opts);
++    expect(urlOf(fetchMock.mock.calls[0]!)).toBe("https://api.groq.com/openai/v1/chat/completions");
++    expect(bearerOf(fetchMock.mock.calls[0]!)).toBe("Bearer groq-key");
++    expect(JSON.parse((fetchMock.mock.calls[0]![1] as RequestInit).body as string).response_format.type).toBe("json_schema");
+     expect(JSON.parse((fetchMock.mock.calls[1]![1] as RequestInit).body as string).response_format).toEqual({ type: "json_object" });
+   });
+-  it("refuses to send a PDF, since Groq is text-only", async () => {
+-    await expect(generateJson({ ...opts, pdfBase64: "QUJD" })).rejects.toMatchObject({ code: "unsupported_pdf" });
+-    expect(fetchMock).not.toHaveBeenCalled();
+-  });
+-  it("retries a rate limit, then succeeds", async () => {
+-    fetchMock.mockResolvedValueOnce(reply({ error: { message: "slow down" } }, 429, { "retry-after": "0" })).mockResolvedValueOnce(reply(groqBody('{"ok":true,"note":null}')));
+-    expect(await generateJson(opts)).toEqual({ ok: true, note: null });
+-    expect(fetchMock).toHaveBeenCalledTimes(2);
+-  });
+-  it("reports a persistent rate limit without leaking provider text to users", async () => {
+-    fetchMock.mockImplementation(async () => reply({ error: { message: "quota detail" } }, 429, { "retry-after": "0" }));
+-    const err = await generateJson(opts).catch(e => e as AiError);
+-    expect(err).toMatchObject({ code: "rate_limited", status: 429 });
+-    expect(aiErrorMessage(err as AiError)).not.toContain("quota detail");
+-  });
+-  it("maps bad keys and malformed output to clear errors", async () => {
+-    fetchMock.mockResolvedValueOnce(reply({ error: { message: "invalid" } }, 401));
+-    await expect(generateJson(opts)).rejects.toMatchObject({ code: "auth" });
+-    fetchMock.mockResolvedValueOnce(reply(groqBody("not json")));
+-    await expect(generateJson(opts)).rejects.toMatchObject({ code: "bad_response" });
+-    fetchMock.mockResolvedValueOnce(reply(groqBody('{"ok":"yes"}')));
+-    await expect(generateJson(opts)).rejects.toMatchObject({ code: "bad_response" });
+-  });
+ });
+ 
+ describe("parseModelJson", () => { it("strips code fences", () => { expect(parseModelJson('```json\n{"a":1}\n```')).toEqual({ a: 1 }); }); });
