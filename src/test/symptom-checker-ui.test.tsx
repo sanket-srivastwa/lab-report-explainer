@@ -32,7 +32,7 @@ describe("Symptom check page", () => {
     ask.mockResolvedValueOnce(question("Do you get tired climbing stairs?")).mockResolvedValueOnce(question("Have your periods been heavier than usual?"));
     render(<SymptomChecker fromReports />);
     fireEvent.click(screen.getByRole("button", { name: "Start from my reports" }));
-    fireEvent.click(screen.getByRole("button", { name: "None of these, continue" }));
+    fireEvent.click(screen.getByRole("button", { name: "None of these" }));
     expect(await screen.findByRole("heading", { name: "Do you get tired climbing stairs?" })).toBeInTheDocument();
     expect(ask).toHaveBeenLastCalledWith({ data: { complaint: null, emergency: [], answers: [], focus_report_id: null } });
 

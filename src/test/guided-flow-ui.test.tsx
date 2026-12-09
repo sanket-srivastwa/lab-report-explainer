@@ -14,7 +14,7 @@ const result = (focus: unknown, tests = [{ name: "Iron studies", kind: "lab", re
   likely_causes: [{ title: "Iron deficiency", strength: "moderate", evidence_for: ["Hb 10.4 g/dL."], evidence_against: [], what_would_confirm: "Iron studies." }],
   tests_to_upload: tests, specialist_to_consider: "General physician", seek_care_sooner_if: [] } } });
 const focus = { id: REPORT, is_lab: true, label: "City Lab", date: "2026-12-01", impression: null, abnormal: [{ item: "Haemoglobin", value: "10.4", unit: "g/dL", range: "12–15.5", direction: "low", critical: false }] };
-const passScreen = () => fireEvent.click(screen.getByRole("button", { name: "None of these, continue" }));
+const passScreen = () => fireEvent.click(screen.getByRole("button", { name: "None of these" }));
 
 afterEach(() => { cleanup(); sessionStorage.clear(); });
 beforeEach(() => { ask.mockReset(); });
@@ -33,9 +33,9 @@ describe("Symptom check after an upload", () => {
     render(<SymptomChecker reportId={REPORT} />);
     expect(screen.queryByRole("button", { name: "Start from my reports" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Back" })).toBeNull();
-    expect(screen.getByRole("button", { name: "Continue with what I wrote" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Continue" })).toBeDisabled();
     fireEvent.change(screen.getByRole("textbox"), { target: { value: "Hair fall for 3 months" } });
-    fireEvent.click(screen.getByRole("button", { name: "Continue with what I wrote" }));
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
     expect(await screen.findByRole("heading", { name: "Do you get breathless on stairs?" })).toBeInTheDocument();
     expect(ask).toHaveBeenCalledWith({ data: { complaint: "Hair fall for 3 months", emergency: [], answers: [], focus_report_id: REPORT } });
   });
@@ -115,7 +115,7 @@ describe("Answering in your own words", () => {
 });
 
 describe("Safety screen buttons", () => {
-  it("'None of these, continue' goes on without the typed text", async () => {
+  it("'None of these' goes on without the typed text", async () => {
     ask.mockResolvedValueOnce(question("First?"));
     render(<SymptomChecker reportId={REPORT} />);
     fireEvent.change(screen.getByRole("textbox"), { target: { value: "Weakness" } });
