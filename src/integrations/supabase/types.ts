@@ -14,6 +14,37 @@ export type Database = {
   }
   public: {
     Tables: {
+      ai_api_keys: {
+        Row: {
+          api_key: string
+          created_at: string
+          enabled: boolean
+          id: string
+          label: string
+          priority: number
+          provider: string
+        }
+        ComputedFields: never
+        Insert: {
+          api_key: string
+          created_at?: string
+          enabled?: boolean
+          id?: string
+          label: string
+          priority?: number
+          provider: string
+        }
+        Update: {
+          api_key?: string
+          created_at?: string
+          enabled?: boolean
+          id?: string
+          label?: string
+          priority?: number
+          provider?: string
+        }
+        Relationships: []
+      }
       critical_thresholds: {
         Row: {
           high: number | null
