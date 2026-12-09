@@ -183,7 +183,11 @@ function EmergencyScreen({ onDone, onBack, askComplaint, loading }: { onDone: (s
     <div className={`flex flex-col-reverse gap-2 sm:flex-row ${onBack ? "sm:justify-between" : "sm:justify-end"}`}>
       {onBack && <Button variant="ghost" onClick={onBack}><ArrowLeft aria-hidden />Back</Button>}
       {picked.length ? <Button variant="destructive" onClick={() => onDone(picked, extra)}>Continue</Button>
-        : <Button onClick={() => onDone([], extra)} disabled={loading}>{loading && <Loader2 className="animate-spin" aria-hidden />}None of these, continue</Button>}
+        : <div className="flex flex-col-reverse gap-2 sm:flex-row">
+          {/* Two ways on: skip the text box, or send what was written in it. */}
+          <Button variant={askComplaint && extra.trim() ? "outline" : "default"} onClick={() => onDone([], "")} disabled={loading}>{loading && !extra.trim() && <Loader2 className="animate-spin" aria-hidden />}None of these, continue</Button>
+          {askComplaint && <Button onClick={() => onDone([], extra)} disabled={loading || !extra.trim()}>{loading && extra.trim() && <Loader2 className="animate-spin" aria-hidden />}Continue with what I wrote</Button>}
+        </div>}
     </div>
   </Card>;
 }

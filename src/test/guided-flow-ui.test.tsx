@@ -33,8 +33,9 @@ describe("Symptom check after an upload", () => {
     render(<SymptomChecker reportId={REPORT} />);
     expect(screen.queryByRole("button", { name: "Start from my reports" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Back" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Continue with what I wrote" })).toBeDisabled();
     fireEvent.change(screen.getByRole("textbox"), { target: { value: "Hair fall for 3 months" } });
-    passScreen();
+    fireEvent.click(screen.getByRole("button", { name: "Continue with what I wrote" }));
     expect(await screen.findByRole("heading", { name: "Do you get breathless on stairs?" })).toBeInTheDocument();
     expect(ask).toHaveBeenCalledWith({ data: { complaint: "Hair fall for 3 months", emergency: [], answers: [], focus_report_id: REPORT } });
   });
@@ -110,5 +111,15 @@ describe("Answering in your own words", () => {
     fireEvent.change(screen.getByLabelText("Your answer in your own words"), { target: { value: "  Since my second baby in March  " } });
     fireEvent.click(send);
     await waitFor(() => expect(ask).toHaveBeenLastCalledWith({ data: expect.objectContaining({ answers: [{ question: "How long have you felt tired?", answer: "Since my second baby in March" }] }) }));
+  });
+});
+
+describe("Safety screen buttons", () => {
+  it("'None of these, continue' goes on without the typed text", async () => {
+    ask.mockResolvedValueOnce(question("First?"));
+    render(<SymptomChecker reportId={REPORT} />);
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "Weakness" } });
+    passScreen();
+    await waitFor(() => expect(ask).toHaveBeenCalledWith({ data: expect.objectContaining({ complaint: null }) }));
   });
 });
