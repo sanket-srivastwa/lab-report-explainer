@@ -11,10 +11,14 @@ import { z } from "zod";
  *   2. Server environment variables: GROQ_API_KEYS / GEMINI_API_KEYS (comma or newline separated lists),
  *      or the single GROQ_API_KEY / GEMINI_API_KEY.
  * AI_PROVIDER=groq|gemini, if set, moves that provider's keys to the front. Never put keys in the repository.
+ *
+ * Models, per job (extract / explain / insights), in this order: the key row's own model_extract /
+ * model_explain / model_insights columns (optional, changeable without a redeploy), then the
+ * GEMINI_MODEL_* / GROQ_MODEL_* environment variables, then DEFAULT_MODELS below.
  */
 export type AiProvider = "gemini" | "groq";
 export type AiRole = "extract" | "explain" | "insights";
-export type AiErrorCode = "not_configured" | "unsupported_pdf" | "rate_limited" | "auth" | "bad_response" | "http";
+export type AiErrorCode = "not_configured" | "unsupported_pdf" | "rate_limited" | "auth" | "model_unavailable" | "bad_response" | "http";
 
 export class AiError extends Error {
   constructor(public code: AiErrorCode, message: string, public status: number | null = null) {
@@ -23,7 +27,8 @@ export class AiError extends Error {
   }
 }
 
-type Candidate = { provider: AiProvider; key: string; label: string };
+type Candidate = { provider: AiProvider; key: string; label: string; models?: Partial<Record<AiRole, string>> | undefined };
+const ROLES: AiRole[] = ["extract", "explain", "insights"];
 
 // Model IDs change over time: confirm them in the provider console and override with GROQ_MODEL_EXTRACT etc.
 const DEFAULT_MODELS: Record<AiProvider, Record<AiRole, string>> = {
@@ -35,7 +40,9 @@ const PROVIDERS: AiProvider[] = ["groq", "gemini"];
 const env = (name: string) => (typeof process !== "undefined" ? process.env[name]?.trim() || undefined : undefined);
 const splitKeys = (v: string | undefined) => (v ?? "").split(/[\s,;]+/).map(s => s.trim()).filter(Boolean);
 
-export const modelFor = (role: AiRole, provider: AiProvider) => env(`${provider.toUpperCase()}_MODEL_${role.toUpperCase()}`) ?? DEFAULT_MODELS[provider][role];
+/** The model for a job: the key's own setting, then the environment, then the built-in default. */
+export const modelFor = (role: AiRole, provider: AiProvider, candidate?: Pick<Candidate, "models">) =>
+  candidate?.models?.[role] ?? env(`${provider.toUpperCase()}_MODEL_${role.toUpperCase()}`) ?? DEFAULT_MODELS[provider][role];
 
 // ---- key sources ----
 
@@ -47,7 +54,7 @@ function envCandidates(): Candidate[] {
   });
 }
 
-type KeyRow = { provider: string; label: string | null; api_key: string; enabled: boolean | null };
+type KeyRow = { provider: string; label: string | null; api_key: string; enabled: boolean | null } & Partial<Record<`model_${AiRole}`, string | null>>;
 type KeyTable = { from(t: string): { select(c: string): { eq(c: string, v: boolean): { order(c: string, o: { ascending: boolean }): PromiseLike<{ data: KeyRow[] | null; error: unknown }> } } } };
 const DB_TTL_MS = 60_000;
 let dbCache: { at: number; rows: Candidate[] } | null = null;
@@ -58,10 +65,14 @@ async function dbCandidates(): Promise<Candidate[]> {
   let rows: Candidate[] = [];
   try {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const { data, error } = await (supabaseAdmin as unknown as KeyTable).from("ai_api_keys").select("provider, label, api_key, enabled").eq("enabled", true).order("priority", { ascending: true });
+    const { data, error } = await (supabaseAdmin as unknown as KeyTable).from("ai_api_keys").select("*").eq("enabled", true).order("priority", { ascending: true });
     if (error) throw error;
     rows = (data ?? []).filter(r => (r.provider === "groq" || r.provider === "gemini") && r.api_key.trim())
-      .map((r, i) => ({ provider: r.provider as AiProvider, key: r.api_key.trim(), label: `${r.provider} db ${r.label?.trim() || `#${i + 1}`}` }));
+      .map((r, i) => {
+        // model_* columns are optional: missing or empty means "use the default".
+        const models = Object.fromEntries(ROLES.flatMap(role => { const m = r[`model_${role}`]; return typeof m === "string" && m.trim() ? [[role, m.trim()]] : []; })) as Partial<Record<AiRole, string>>;
+        return { provider: r.provider as AiProvider, key: r.api_key.trim(), label: `${r.provider} db ${r.label?.trim() || `#${i + 1}`}`, models };
+      });
   } catch {
     console.warn("[ai] could not read ai_api_keys; using environment keys only");
   }
@@ -82,7 +93,8 @@ export async function aiSupportsPdf() { return (await loadCandidates()).some(c =
 
 // ---- key health (per server instance) ----
 
-const idOf = (c: Candidate) => `${c.provider}:${c.key}`;
+/** Health is tracked per key and model: a key may work with one model and not another. */
+const idOf = (c: Candidate, role: AiRole) => `${c.provider}:${c.key}:${modelFor(role, c.provider, c)}`;
 const cooldownUntil = new Map<string, number>();
 const strikes = new Map<string, number>();
 let rotation = 0;
@@ -90,26 +102,32 @@ let rotation = 0;
 /** Test helper: forget cached keys and key health. */
 export function resetAiState() { dbCache = null; cooldownUntil.clear(); strikes.clear(); rotation = 0; }
 
-function markOk(c: Candidate) { strikes.delete(idOf(c)); cooldownUntil.delete(idOf(c)); }
-function markFailed(c: Candidate, e: AiError) {
-  const id = idOf(c);
-  let ms = 0;
-  if (e.code === "auth") ms = 60 * 60_000;
-  else if (e.code === "rate_limited") { const n = (strikes.get(id) ?? 0) + 1; strikes.set(id, n); ms = Math.min(60_000 * 2 ** (n - 1), 15 * 60_000); }
-  else if (e.code === "http") ms = 30_000;
+export const LONG_COOLDOWN_MS = 60 * 60_000;
+function markOk(c: Candidate, role: AiRole) { strikes.delete(idOf(c, role)); cooldownUntil.delete(idOf(c, role)); }
+/** How long a key + model sits out after a failure, so a broken key stops being tried first. */
+export function cooldownFor(e: AiError, strike: number): number {
+  if (e.code === "auth" || e.code === "model_unavailable") return LONG_COOLDOWN_MS;
+  if (e.code === "rate_limited") return Math.min(60_000 * 2 ** (strike - 1), 15 * 60_000);
+  if (e.code === "http") return Math.min(30_000 * 2 ** (strike - 1), 5 * 60_000);
+  return 0;
+}
+function markFailed(c: Candidate, role: AiRole, e: AiError) {
+  const id = idOf(c, role);
+  const n = (strikes.get(id) ?? 0) + 1;
+  strikes.set(id, n);
+  const ms = cooldownFor(e, n);
   if (ms) cooldownUntil.set(id, Date.now() + ms);
 }
+const cooling = (c: Candidate, role: AiRole) => (cooldownUntil.get(idOf(c, role)) ?? 0) > Date.now();
 
 /** Healthy keys first (rotating within the leading provider to spread quota), keys cooling down last. */
-function plan(all: Candidate[], needsPdf: boolean): Candidate[] {
-  const usable = all.filter(c => !needsPdf || c.provider === "gemini");
-  const now = Date.now();
-  const healthy = usable.filter(c => (cooldownUntil.get(idOf(c)) ?? 0) <= now);
-  const cooling = usable.filter(c => !healthy.includes(c)).sort((a, b) => (cooldownUntil.get(idOf(a)) ?? 0) - (cooldownUntil.get(idOf(b)) ?? 0));
+function plan(usable: Candidate[], role: AiRole, turn: number): Candidate[] {
+  const healthy = usable.filter(c => !cooling(c, role));
+  const resting = usable.filter(c => cooling(c, role)).sort((a, b) => (cooldownUntil.get(idOf(a, role)) ?? 0) - (cooldownUntil.get(idOf(b, role)) ?? 0));
   const lead = healthy[0]?.provider;
   const group = healthy.filter(c => c.provider === lead);
-  const k = group.length ? rotation++ % group.length : 0;
-  return [...group.slice(k), ...group.slice(0, k), ...healthy.filter(c => c.provider !== lead), ...cooling];
+  const k = group.length ? turn % group.length : 0;
+  return [...group.slice(k), ...group.slice(0, k), ...healthy.filter(c => c.provider !== lead), ...resting];
 }
 
 function pickError(errors: AiError[]): AiError {
@@ -171,6 +189,7 @@ async function errorFrom(res: Response): Promise<AiError> {
   const short = detail.slice(0, 200);
   if (res.status === 429) return new AiError("rate_limited", `AI provider rate limit reached. ${short}`.trim(), 429);
   if (res.status === 401 || res.status === 403) return new AiError("auth", `AI provider rejected the API key (HTTP ${res.status}).`, res.status);
+  if (res.status === 404) return new AiError("model_unavailable", `Model not found or not available for this key (HTTP 404). ${short}`.trim(), 404);
   return new AiError("http", `AI provider error (HTTP ${res.status}). ${short}`.trim(), res.status);
 }
 
@@ -181,7 +200,7 @@ function callGemini<T>(c: Candidate, o: GenerateJsonOptions<T>, useSchema: boole
   const jsonSchema = jsonSchemaFor(o.schema);
   const parts: unknown[] = [{ text: o.text }];
   if (o.pdfBase64) parts.push({ inlineData: { mimeType: "application/pdf", data: o.pdfBase64 } });
-  return post(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelFor(o.role, "gemini"))}:generateContent`, { "x-goog-api-key": c.key }, {
+  return post(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelFor(o.role, "gemini", c))}:generateContent`, { "x-goog-api-key": c.key }, {
     systemInstruction: { parts: [{ text: useSchema ? o.instructions : withSchemaInPrompt(o.instructions, jsonSchema) }] },
     contents: [{ role: "user", parts }],
     generationConfig: { temperature: 0, responseMimeType: "application/json", ...(useSchema ? { responseJsonSchema: jsonSchema } : {}) },
@@ -191,7 +210,7 @@ function callGemini<T>(c: Candidate, o: GenerateJsonOptions<T>, useSchema: boole
 function callGroq<T>(c: Candidate, o: GenerateJsonOptions<T>, useSchema: boolean, attempts: number) {
   const jsonSchema = jsonSchemaFor(o.schema);
   return post("https://api.groq.com/openai/v1/chat/completions", { authorization: `Bearer ${c.key}` }, {
-    model: modelFor(o.role, "groq"),
+    model: modelFor(o.role, "groq", c),
     temperature: 0,
     messages: [
       { role: "system", content: useSchema ? o.instructions : withSchemaInPrompt(o.instructions, jsonSchema) },
@@ -233,20 +252,27 @@ async function runOne<T>(c: Candidate, o: GenerateJsonOptions<T>, attempts: numb
 export async function generateJson<T>(o: GenerateJsonOptions<T>): Promise<T> {
   const all = await loadCandidates();
   if (all.length === 0) throw new AiError("not_configured", "No AI key found. Add one to the ai_api_keys table or set GROQ_API_KEY(S) / GEMINI_API_KEY(S) as a server secret.");
-  const order = plan(all, !!o.pdfBase64);
-  if (order.length === 0) throw new AiError("unsupported_pdf", "Reading PDF pages without a text layer needs a Gemini key.");
+  const usable = all.filter(c => !o.pdfBase64 || c.provider === "gemini");
+  if (usable.length === 0) throw new AiError("unsupported_pdf", "Reading PDF pages without a text layer needs a Gemini key.");
+  const turn = rotation++;
+  const tried = new Set<Candidate>();
   const errors: AiError[] = [];
-  for (const [i, c] of order.entries()) {
+  while (tried.size < usable.length) {
+    // Re-plan before every attempt so a key another request (e.g. a parallel page) just found broken is skipped.
+    const c = plan(usable.filter(x => !tried.has(x)), o.role, turn)[0]!;
+    tried.add(c);
+    const last = tried.size === usable.length;
     try {
       // Fail over at once while other keys remain; only the last key is worth retrying a rate limit on.
-      const out = await runOne(c, o, i === order.length - 1 ? 3 : 1);
-      markOk(c);
+      const out = await runOne(c, o, last ? 3 : 1);
+      markOk(c, o.role);
       return out;
     } catch (error) {
       if (!(error instanceof AiError)) throw error;
       errors.push(error);
-      markFailed(c, error);
-      console.warn("[ai] key failed", { key: c.label, code: error.code, status: error.status, next: i < order.length - 1 });
+      markFailed(c, o.role, error);
+      // Provider messages never contain the key; cut them short anyway.
+      console.warn("[ai] key failed", { key: c.label, model: modelFor(o.role, c.provider, c), code: error.code, status: error.status, reason: error.message.slice(0, 120), next: !last });
     }
   }
   throw pickError(errors);
@@ -259,6 +285,7 @@ export function aiErrorMessage(error: AiError): string {
     case "unsupported_pdf": return "This PDF is a scan with no readable text, and none of the configured AI keys can read scans. Your PDF is saved.";
     case "rate_limited": return "The free AI quota is used up on every configured key for now. Your PDF is saved; try again in a few minutes.";
     case "auth": return "The AI provider rejected the server's API keys. Your PDF is saved; check the keys and try again.";
+    case "model_unavailable": return "The analysis service is currently unavailable. Your PDF is saved; try again later.";
     default: return "The analysis service is currently unavailable. Your PDF is saved; try again later.";
   }
 }
