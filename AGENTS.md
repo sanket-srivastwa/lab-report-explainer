@@ -50,3 +50,4 @@ use the editor.
 - Report insights: generateInsights server function (src/lib/insights.functions.ts; edge functions are unavailable here) sends only structured results to the AI and saves reports.insights; all AI text passes sanitizeInsights (src/lib/insights.ts), which drops sentences with banned wording. A finished report marks other reports' insights stale. Why: wording rules must hold even if the model slips.
 
 - Insights pages share InsightsPage and ReportInsights; latest-report and report-specific routes use existing report queries, and only the dedicated page generates insights. Why: report previews must reuse saved content without starting generation.
+- ai_api_keys is server-only (RLS on, no policies, anon/authenticated revoked): read only via supabaseAdmin in .server.ts code, never in browser code. Why: it holds provider API keys.
