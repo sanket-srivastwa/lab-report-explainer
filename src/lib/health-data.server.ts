@@ -1,6 +1,8 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/integrations/supabase/types";
-import { recordEvents, type RecordEvent } from "@/lib/clinical-records";
+import { parseRecord, RECORD_KIND_LABEL, recordEvents, type RecordEvent } from "@/lib/clinical-records";
+import { directionOf } from "@/lib/longitudinal";
+import type { FocusItem, FocusSummary } from "@/lib/symptom-checker";
 import type { TrendRow } from "@/lib/trends-presentation";
 
 /** Every finished lab result and analysed non-lab record of one user (RLS also limits rows to their own). */
@@ -19,4 +21,37 @@ export async function loadHealthData(supabase: SupabaseClient<Database>, userId:
     .eq("user_id", userId).neq("record_type", "lab_report").eq("status", "done");
   if (error) throw new Error("Could not load your records.");
   return { rows, events: recordEvents(records ?? []) };
+}
+
+const rangeText = (low: number | null, high: number | null) => low != null && high != null ? `${low}–${high}` : low != null ? `≥ ${low}` : high != null ? `≤ ${high}` : null;
+
+/**
+ * The report the patient just uploaded: status plus every lab value outside its range (or abnormal
+ * finding for non-lab records). Returns null when the report is missing or not the user's.
+ */
+export async function loadFocusReport(supabase: SupabaseClient<Database>, userId: string, id: string): Promise<{ status: string | null; summary: FocusSummary } | null> {
+  const { data: report, error } = await supabase.from("reports").select("id, user_id, status, record_type, title, lab_name, report_date, summary").eq("id", id).maybeSingle();
+  if (error || !report || report.user_id !== userId) return null;
+  const isLab = (report.record_type ?? "lab_report") === "lab_report";
+  const abnormal: FocusItem[] = [];
+  let impression: string | null = null;
+  let label = report.title || report.lab_name || (isLab ? "Lab report" : "Record");
+  if (isLab) {
+    const { data: results } = await supabase.from("results").select("test_name, test_key, value_raw, value_numeric, unit, ref_low, ref_high, status").eq("report_id", id);
+    for (const r of results ?? []) {
+      const d = directionOf(r);
+      const critical = r.status === "red";
+      if (d !== "low" && d !== "high" && !critical) continue;
+      abnormal.push({ item: r.test_name || r.test_key || "Result", value: r.value_raw ?? (r.value_numeric == null ? null : String(r.value_numeric)), unit: r.unit, range: rangeText(r.ref_low, r.ref_high), direction: d === "low" || d === "high" ? d : "abnormal", critical });
+    }
+    abnormal.sort((a, b) => Number(b.critical) - Number(a.critical) || a.item.localeCompare(b.item));
+  } else {
+    const record = parseRecord(report.summary);
+    if (record) {
+      label = report.title || (record.procedure ? `${RECORD_KIND_LABEL[record.kind]}: ${record.procedure}` : RECORD_KIND_LABEL[record.kind]);
+      impression = record.impression;
+      for (const f of record.findings) if (f.significance === "abnormal") abnormal.push({ item: f.body_site ? `${f.body_site}: ${f.finding}` : f.finding, value: null, unit: null, range: null, direction: "abnormal", critical: false });
+    }
+  }
+  return { status: report.status, summary: { id: report.id, is_lab: isLab, label, date: report.report_date, abnormal: abnormal.slice(0, 25), impression } };
 }

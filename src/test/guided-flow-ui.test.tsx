@@ -1,0 +1,84 @@
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+const { ask } = vi.hoisted(() => ({ ask: vi.fn() }));
+vi.mock("@tanstack/react-start", () => ({ useServerFn: () => ask }));
+vi.mock("@/lib/symptom-checker.functions", () => ({ nextQuestion: vi.fn() }));
+vi.mock("@tanstack/react-router", () => ({ Link: ({ children, to }: { children: React.ReactNode; to: string }) => <a href={to}>{children}</a> }));
+import { GetStarted } from "@/components/get-started";
+import { SymptomChecker } from "@/components/symptom-checker";
+
+const REPORT = "3f1c2a54-7b8e-4c2d-9a10-2b3c4d5e6f70";
+const question = (text: string) => ({ ok: true, step: { kind: "question", text, why_asking: "", answer_type: "yes_no", options: ["Yes", "No", "Sometimes", "Not sure"], working_causes: [] } });
+const result = (focus: unknown, tests = [{ test: "Serum ferritin", reason: "Shows iron stores." }]) => ({ ok: true, step: { kind: "done", working_causes: [], focus, result: {
+  summary: "Your low haemoglobin and tiredness point toward iron deficiency.", value_insights: [{ item: "Haemoglobin", meaning: "Low haemoglobin fits with your breathlessness on stairs." }],
+  likely_causes: [{ title: "Iron deficiency", strength: "moderate", evidence_for: ["Hb 10.4 g/dL."], evidence_against: [], what_would_confirm: "Iron studies." }],
+  tests_to_upload: tests, specialist_to_consider: "General physician", seek_care_sooner_if: [] } } });
+const focus = { id: REPORT, is_lab: true, label: "City Lab", date: "2026-12-01", impression: null, abnormal: [{ item: "Haemoglobin", value: "10.4", unit: "g/dL", range: "12–15.5", direction: "low", critical: false }] };
+const passScreen = () => fireEvent.click(screen.getByRole("button", { name: "None of these, continue" }));
+
+afterEach(() => { cleanup(); sessionStorage.clear(); });
+beforeEach(() => { ask.mockReset(); });
+
+describe("First-run chooser", () => {
+  it("offers uploading a report or checking symptoms", () => {
+    render(<GetStarted />);
+    expect(screen.getByRole("link", { name: /Upload a report/ })).toHaveAttribute("href", "/upload");
+    expect(screen.getByRole("link", { name: /Check my symptoms/ })).toHaveAttribute("href", "/symptoms");
+  });
+});
+
+describe("Symptom check after an upload", () => {
+  it("skips the intro, takes an optional extra complaint, and sends the report id", async () => {
+    ask.mockResolvedValueOnce(question("Do you get breathless on stairs?"));
+    render(<SymptomChecker reportId={REPORT} />);
+    expect(screen.queryByRole("button", { name: "Start from my reports" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Back" })).toBeNull();
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "Hair fall for 3 months" } });
+    passScreen();
+    expect(await screen.findByRole("heading", { name: "Do you get breathless on stairs?" })).toBeInTheDocument();
+    expect(ask).toHaveBeenCalledWith({ data: { complaint: "Hair fall for 3 months", emergency: [], answers: [], focus_report_id: REPORT } });
+  });
+
+  it("waits while the report is being read, then starts the questions", async () => {
+    ask.mockResolvedValueOnce({ ok: false, error: "Your report is still being read.", waiting: true }).mockResolvedValueOnce(question("Have your periods been heavier than usual?"));
+    render(<SymptomChecker reportId={REPORT} />);
+    passScreen();
+    expect(await screen.findByText(/Your questions will start as soon as it's ready/)).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Have your periods been heavier than usual?" }, { timeout: 5000 })).toBeInTheDocument();
+    expect(ask).toHaveBeenCalledTimes(2);
+  }, 8000);
+
+  it("offers to continue with symptoms only when the report can't be read", async () => {
+    ask.mockResolvedValueOnce({ ok: false, error: "We couldn't read this report.", report_failed: true }).mockResolvedValueOnce(question("What is bothering you most?"));
+    render(<SymptomChecker reportId={REPORT} />);
+    passScreen();
+    fireEvent.click(await screen.findByRole("button", { name: "Continue with symptoms only" }));
+    await waitFor(() => expect(ask).toHaveBeenLastCalledWith({ data: expect.objectContaining({ focus_report_id: null }) }));
+  });
+
+  it("shows the combined report: values from the report with what they mean alongside the symptoms", async () => {
+    ask.mockResolvedValueOnce(result(focus));
+    render(<SymptomChecker reportId={REPORT} />);
+    passScreen();
+    const glance = (await screen.findByRole("heading", { name: "Your report at a glance" })).closest("section")!;
+    expect(within(glance).getByText("Haemoglobin")).toBeInTheDocument();
+    expect(within(glance).getByText(/10.4 g\/dL/)).toBeInTheDocument();
+    expect(within(glance).getByText("Below range")).toBeInTheDocument();
+    expect(within(glance).getByText("Low haemoglobin fits with your breathlessness on stairs.")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Tests that would settle it" })).toBeInTheDocument();
+  });
+});
+
+describe("Symptom check without any reports", () => {
+  it("hides 'Start from my reports' and leads with the tests to get done", async () => {
+    ask.mockResolvedValueOnce(result(null));
+    render(<SymptomChecker hasReports={false} />);
+    expect(screen.queryByRole("button", { name: "Start from my reports" })).toBeNull();
+    fireEvent.change(screen.getByLabelText("What's bothering you most?"), { target: { value: "Tired all the time" } });
+    fireEvent.click(screen.getByRole("button", { name: "Start with this" }));
+    passScreen();
+    const headings = (await screen.findAllByRole("heading", { level: 2 })).map(h => h.textContent);
+    expect(headings[0]).toBe("Tests to get done");
+    expect(screen.queryByRole("heading", { name: "Your report at a glance" })).toBeNull();
+  });
+});

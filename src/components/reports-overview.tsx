@@ -1,7 +1,8 @@
 import type { ReactNode } from "react";
-import { FileText, Upload, ArrowLeft, ArrowRight, ArrowDown, ArrowUp, CheckCircle2, Loader2, AlertCircle, Clock, ScanLine, ChevronRight, Lightbulb } from "lucide-react";
+import { Upload, ArrowLeft, ArrowRight, ArrowDown, ArrowUp, CheckCircle2, Loader2, AlertCircle, Clock, ScanLine, ChevronRight, Lightbulb } from "lucide-react";
 import { Link } from "@tanstack/react-router";
 import { Button } from "@/components/ui/button";
+import { GetStarted } from "@/components/get-started";
 import { DeleteReportButton } from "@/components/delete-report-button";
 import { STATUS_ICON } from "@/components/status-badge";
 import { TrendCell } from "@/components/report-details-presentation";
@@ -48,13 +49,16 @@ export function ReportsOverview({ reports, rows, requested, onSelect, renderDeta
     return (parameters.find(p => p.key === key)?.points ?? []).filter(p => p.unit === r.unit && p.value_numeric != null).map(p => p.value_numeric as number);
   };
 
+  // First-time users (no uploads at all) choose between uploading a report and checking symptoms.
+  if (!reports.length) return <GetStarted />;
+
   return <div className="min-w-0 space-y-10">
     <header className="flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
       <div className="min-w-0"><h1 className="text-3xl font-semibold tracking-tight">My reports</h1>{latest && <p className="mt-1 text-muted-foreground">Latest report: {dateLabel(latest)}</p>}</div>
       <Button asChild size="lg" className="h-14 w-full rounded-xl px-8 text-lg shadow-card sm:w-auto"><Link to="/upload"><Upload className="size-5" aria-hidden />Upload report</Link></Button>
     </header>
 
-    {!reports.length ? <div className="rounded-2xl border border-border bg-card py-14 text-center shadow-card"><FileText className="mx-auto size-10 text-muted-foreground" aria-hidden /><p className="mt-4 font-medium">No reports yet</p><p className="mt-2 text-muted-foreground">Your uploaded reports will appear here.</p></div> : selected ? <>
+    {selected ? <>
       <Button variant="link" className="h-auto px-0 text-base" onClick={() => onSelect("")}><ArrowLeft aria-hidden />Back to reports</Button>
       {renderDetails(selected)}
     </> : <>

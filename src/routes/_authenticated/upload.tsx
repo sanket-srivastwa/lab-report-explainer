@@ -4,7 +4,7 @@ import { useServerFn } from "@tanstack/react-start";
 import { processReport } from "@/lib/process-report.functions";
 import { processRecord } from "@/lib/process-record.functions";
 import { useState } from "react";
-import { ArrowLeft, FileUp, Loader2, Lock } from "lucide-react";
+import { ArrowLeft, CheckCircle2, FileSearch, FileUp, Loader2, Lock, Stethoscope } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { sha256Hex, validatePageCount, validatePdf } from "@/lib/upload-rules";
@@ -39,6 +39,7 @@ function UploadPage() {
   const [title, setTitle] = useState("");
   const [recordType, setRecordType] = useState<RecordType>("lab_report");
   const [reportDate, setReportDate] = useState("");
+  const [uploaded, setUploaded] = useState<{ id: string; isLab: boolean } | null>(null);
   const process = useServerFn(processReport);
   const readRecord = useServerFn(processRecord);
 
@@ -102,14 +103,18 @@ function UploadPage() {
       await queryClient.invalidateQueries({ queryKey: ["reports"] });
       await queryClient.invalidateQueries({ queryKey: ["records"] });
       await queryClient.invalidateQueries({ queryKey: ["report", report.id] });
-      if (recordType === "lab_report") navigate({ to: "/reports/$reportId", params: { reportId: report.id } });
-      else navigate({ to: "/records/$recordId", params: { recordId: report.id } });
+      // Reading has started in the background; let the user choose what to do next.
+      setUploaded({ id: report.id, isLab: recordType === "lab_report" });
+      setBusy(false);
+      setAnalysing(false);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Something went wrong.");
       setBusy(false);
       setAnalysing(false);
     }
   }
+
+  if (uploaded) return <NextStep {...uploaded} onAnother={() => { setUploaded(null); setFile(null); setHash(null); setTitle(""); setReportDate(""); }} />;
 
   return (
     <div className="mx-auto max-w-xl space-y-6">
@@ -176,6 +181,34 @@ function UploadPage() {
       <Button className="w-full" disabled={!file || busy || checking || !!duplicate} onClick={handleUpload}>
         {busy ? <><Loader2 className="size-4 animate-spin" /> {analysing ? "Analysing…" : "Uploading…"}</> : "Upload report"}
       </Button>
+    </div>
+  );
+}
+
+/** Shown after every upload: read the report on its own, or add symptoms so both are analysed together. */
+function NextStep({ id, isLab, onAnother }: { id: string; isLab: boolean; onAnother: () => void }) {
+  const navigate = useNavigate();
+  const analyse = () => isLab ? navigate({ to: "/reports/$reportId", params: { reportId: id } }) : navigate({ to: "/records/$recordId", params: { recordId: id } });
+  return (
+    <div className="mx-auto max-w-2xl space-y-6">
+      <div className="space-y-2 text-center">
+        <CheckCircle2 className="mx-auto size-10 text-primary" aria-hidden />
+        <h1 className="text-2xl font-semibold text-foreground">Your report is uploaded</h1>
+        <p className="text-base text-muted-foreground">We've started reading it. What would you like to do next?</p>
+      </div>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <button type="button" onClick={() => void analyse()} className="flex flex-col gap-2 rounded-2xl border border-border bg-card p-6 text-left shadow-card transition-colors hover:border-primary focus-visible:outline-2 focus-visible:outline-primary">
+          <FileSearch className="size-8 text-primary" aria-hidden />
+          <span className="text-lg font-semibold text-foreground">Analyse my report</span>
+          <span className="text-base text-muted-foreground">See every result explained, what's outside range and how it compares with earlier reports.</span>
+        </button>
+        <button type="button" onClick={() => void navigate({ to: "/symptoms", search: { report: id } })} className="flex flex-col gap-2 rounded-2xl border-2 border-primary bg-accent p-6 text-left shadow-card transition-colors hover:bg-accent/70 focus-visible:outline-2 focus-visible:outline-primary">
+          <Stethoscope className="size-8 text-primary" aria-hidden />
+          <span className="text-lg font-semibold text-foreground">Add my symptoms too</span>
+          <span className="text-base text-muted-foreground">Answer a few questions about the results outside range, one at a time, and get your report and symptoms analysed together.</span>
+        </button>
+      </div>
+      <p className="text-center"><Button variant="link" onClick={onAnother}>Upload another report</Button></p>
     </div>
   );
 }

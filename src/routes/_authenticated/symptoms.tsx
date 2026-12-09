@@ -1,8 +1,13 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { useQuery } from "@tanstack/react-query";
+import { reportsQuery } from "@/lib/reports-query";
 import { SymptomChecker } from "@/components/symptom-checker";
 
 export const Route = createFileRoute("/_authenticated/symptoms")({
-  validateSearch: (search: Record<string, unknown>): { from?: "insights" } => (search["from"] === "insights" ? { from: "insights" } : {}),
+  validateSearch: (search: Record<string, unknown>): { from?: "insights"; report?: string } => ({
+    ...(search["from"] === "insights" ? { from: "insights" as const } : {}),
+    ...(typeof search["report"] === "string" && /^[0-9a-f-]{36}$/i.test(search["report"]) ? { report: search["report"] } : {}),
+  }),
   head: () => ({ meta: [
     { title: "Symptom check · AI Lab Report Explainer" },
     { name: "description", content: "Answer a few questions, one at a time, to narrow down the likely causes behind your results." },
@@ -13,6 +18,9 @@ export const Route = createFileRoute("/_authenticated/symptoms")({
   component: Page,
 });
 function Page() {
-  const { from } = Route.useSearch();
-  return <SymptomChecker fromReports={from === "insights"} />;
+  const { from, report } = Route.useSearch();
+  const { data: reports } = useQuery(reportsQuery);
+  // Until the list loads, assume there are reports so nobody sees the wrong intro flash.
+  const hasReports = reports ? reports.some(r => r.status === "done") : true;
+  return <SymptomChecker key={report ?? "none"} fromReports={from === "insights"} reportId={report} hasReports={hasReports} />;
 }

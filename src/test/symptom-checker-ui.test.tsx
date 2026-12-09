@@ -34,11 +34,11 @@ describe("Symptom check page", () => {
     fireEvent.click(screen.getByRole("button", { name: "Start from my reports" }));
     fireEvent.click(screen.getByRole("button", { name: "None of these, continue" }));
     expect(await screen.findByRole("heading", { name: "Do you get tired climbing stairs?" })).toBeInTheDocument();
-    expect(ask).toHaveBeenLastCalledWith({ data: { complaint: null, emergency: [], answers: [] } });
+    expect(ask).toHaveBeenLastCalledWith({ data: { complaint: null, emergency: [], answers: [], focus_report_id: null } });
 
     fireEvent.click(screen.getByRole("button", { name: "Yes" }));
     expect(await screen.findByRole("heading", { name: "Have your periods been heavier than usual?" })).toBeInTheDocument();
-    expect(ask).toHaveBeenLastCalledWith({ data: { complaint: null, emergency: [], answers: [{ question: "Do you get tired climbing stairs?", answer: "Yes" }] } });
+    expect(ask).toHaveBeenLastCalledWith({ data: { complaint: null, emergency: [], answers: [{ question: "Do you get tired climbing stairs?", answer: "Yes" }], focus_report_id: null } });
     expect(screen.getAllByText("Iron deficiency").length).toBeGreaterThan(0);
 
     fireEvent.click(screen.getByRole("button", { name: "Back" }));

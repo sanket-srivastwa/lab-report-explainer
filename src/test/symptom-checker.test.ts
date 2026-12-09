@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { FIXED_OPTIONS, interviewInputSchema, MAX_QUESTIONS, optionsFor, redFlagsInAnswer, redFlagsInText, sanitizeStep, urgentSigns, type InterviewStepAi } from "@/lib/symptom-checker";
+import { FIXED_OPTIONS, insightFor, interviewInputSchema, MAX_QUESTIONS, MAX_QUESTIONS_EXTENDED, maxQuestions, optionsFor, redFlagsInAnswer, redFlagsInText, sanitizeStep, urgentSigns, type InterviewStepAi } from "@/lib/symptom-checker";
 
 describe("red flags (decided in code)", () => {
   it("finds emergency symptoms in free text", () => {
@@ -27,7 +27,7 @@ describe("red flags (decided in code)", () => {
   });
   it("rejects oversized input", () => {
     expect(interviewInputSchema.safeParse({ complaint: "x".repeat(501), emergency: [], answers: [] }).success).toBe(false);
-    expect(interviewInputSchema.safeParse({ complaint: null, emergency: [], answers: Array.from({ length: MAX_QUESTIONS + 3 }, () => ({ question: "q", answer: "Yes" })) }).success).toBe(false);
+    expect(interviewInputSchema.safeParse({ complaint: null, emergency: [], answers: Array.from({ length: MAX_QUESTIONS_EXTENDED + 3 }, () => ({ question: "q", answer: "Yes" })) }).success).toBe(false);
   });
 });
 
@@ -54,6 +54,7 @@ describe("interview step sanitising", () => {
   it("drops definitive or treatment wording from the result", () => {
     const step = sanitizeStep({ done: true, question: null, working_causes: causes, result: {
       summary: "Iron deficiency is the most likely cause. You have anaemia.",
+      value_insights: [{ item: "Haemoglobin", meaning: "Low haemoglobin fits with your tiredness on stairs." }, { item: "Ferritin", meaning: "Take iron tablets." }],
       likely_causes: [{ title: "Iron deficiency", strength: "strong", evidence_for: ["Ferritin 8 ng/mL in Dec 2026.", "Take iron tablets."], evidence_against: [], what_would_confirm: "Repeat iron studies." }],
       tests_to_upload: [{ test: "Iron studies", reason: "Confirms iron stores." }], specialist_to_consider: "General physician", seek_care_sooner_if: ["You feel breathless at rest."],
     } }, 7);
@@ -61,5 +62,29 @@ describe("interview step sanitising", () => {
     if (step.kind !== "done") return;
     expect(step.result.summary).toBe("Iron deficiency is the most likely cause.");
     expect(step.result.likely_causes[0]?.evidence_for).toEqual(["Ferritin 8 ng/mL in Dec 2026."]);
+    expect(step.result.value_insights).toEqual([{ item: "Haemoglobin", meaning: "Low haemoglobin fits with your tiredness on stairs." }]);
+  });
+});
+
+describe("report-focused interview", () => {
+  const id = "3f1c2a54-7b8e-4c2d-9a10-2b3c4d5e6f70";
+  it("accepts the uploaded report's id and rejects anything that isn't a uuid", () => {
+    expect(interviewInputSchema.safeParse({ complaint: null, emergency: [], answers: [], focus_report_id: id }).success).toBe(true);
+    expect(interviewInputSchema.safeParse({ complaint: null, emergency: [], answers: [], focus_report_id: "../other" }).success).toBe(false);
+  });
+  it("gives reports with many abnormal values a few more questions", () => {
+    expect(maxQuestions(0)).toBe(MAX_QUESTIONS);
+    expect(maxQuestions(4)).toBe(MAX_QUESTIONS);
+    expect(maxQuestions(5)).toBe(MAX_QUESTIONS_EXTENDED);
+  });
+  it("keeps asking up to the raised cap and finishes at it", () => {
+    const ask: InterviewStepAi = { done: false, question: { text: "Do you feel cold when others don't?", why_asking: "Helps with the thyroid result.", answer_type: "yes_no", options: [] }, working_causes: [], result: null };
+    expect(sanitizeStep(ask, 13, MAX_QUESTIONS_EXTENDED).kind).toBe("question");
+    expect(sanitizeStep(ask, MAX_QUESTIONS_EXTENDED, MAX_QUESTIONS_EXTENDED).kind).toBe("done");
+  });
+  it("matches the AI's value explanations to report items by name", () => {
+    const hb = { item: "Haemoglobin (Hb)", value: "10.4", unit: "g/dL", range: "12–15.5", direction: "low" as const, critical: false };
+    expect(insightFor(hb, [{ item: "Haemoglobin", meaning: "Fits with tiredness." }])?.meaning).toBe("Fits with tiredness.");
+    expect(insightFor(hb, [{ item: "TSH", meaning: "x" }])).toBeUndefined();
   });
 });

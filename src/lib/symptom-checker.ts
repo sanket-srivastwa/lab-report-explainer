@@ -69,12 +69,20 @@ export function optionsFor(type: AnswerType, aiOptions: string[]): string[] {
 
 export type InterviewAnswer = { question: string; answer: string; note?: string | undefined };
 export const MAX_QUESTIONS = 12;
+/** Reports with many abnormal values get a few more questions so each one can be explored. */
+export const MAX_QUESTIONS_EXTENDED = 15;
+export const maxQuestions = (abnormalCount: number) => abnormalCount > 4 ? MAX_QUESTIONS_EXTENDED : MAX_QUESTIONS;
 export const MAX_COMPLAINT = 500;
+
+/** The report the patient just uploaded, summarised in code (values never come from the AI). */
+export type FocusItem = { item: string; value: string | null; unit: string | null; range: string | null; direction: "low" | "high" | "abnormal"; critical: boolean };
+export type FocusSummary = { id: string; is_lab: boolean; label: string; date: string | null; abnormal: FocusItem[]; impression: string | null };
 
 export const interviewInputSchema = z.object({
   complaint: z.string().max(MAX_COMPLAINT).nullable(),
   emergency: z.array(z.string()).max(EMERGENCY_SIGNS.length),
-  answers: z.array(z.object({ question: z.string().max(300), answer: z.string().max(120), note: z.string().max(300).optional() })).max(MAX_QUESTIONS + 2),
+  answers: z.array(z.object({ question: z.string().max(300), answer: z.string().max(120), note: z.string().max(300).optional() })).max(MAX_QUESTIONS_EXTENDED + 2),
+  focus_report_id: z.string().uuid().nullable().optional(),
 });
 export type InterviewInput = z.infer<typeof interviewInputSchema>;
 
@@ -87,6 +95,7 @@ export const interviewStepSchema = z.object({
   working_causes: z.array(causeSchema),
   result: z.object({
     summary: z.string(),
+    value_insights: z.array(z.object({ item: z.string(), meaning: z.string() })),
     likely_causes: z.array(z.object({ title: z.string(), strength: z.enum(["strong", "moderate", "weak"]), evidence_for: z.array(z.string()), evidence_against: z.array(z.string()), what_would_confirm: z.string() })),
     tests_to_upload: z.array(z.object({ test: z.string(), reason: z.string() })),
     specialist_to_consider: z.string().nullable(),
@@ -98,23 +107,24 @@ export type InterviewStepAi = z.infer<typeof interviewStepSchema>;
 export type InterviewStep =
   | { kind: "urgent"; signs: EmergencySign[] }
   | { kind: "question"; text: string; why_asking: string; answer_type: AnswerType; options: string[]; working_causes: z.infer<typeof causeSchema>[] }
-  | { kind: "done"; working_causes: z.infer<typeof causeSchema>[]; result: NonNullable<InterviewStepAi["result"]> };
+  | { kind: "done"; working_causes: z.infer<typeof causeSchema>[]; result: NonNullable<InterviewStepAi["result"]>; focus: FocusSummary | null };
 
 const cleanList = (xs: string[]) => xs.map(cleanHealthText).filter((x): x is string => !!x);
 
 /** Applies the cap, the fixed answer options and the wording filter to the AI's step. */
-export function sanitizeStep(raw: InterviewStepAi, answered: number): InterviewStep {
+export function sanitizeStep(raw: InterviewStepAi, answered: number, cap = MAX_QUESTIONS, focus: FocusSummary | null = null): InterviewStep {
   const working_causes = raw.working_causes.slice(0, 5).flatMap(c => { const t = cleanHealthText(c.title); return t ? [{ ...c, title: t }] : []; });
   const q = raw.question;
   const text = q ? cleanHealthText(q.text) : null;
-  if (!raw.done && q && text && answered < MAX_QUESTIONS) {
+  if (!raw.done && q && text && answered < cap) {
     return { kind: "question", text, why_asking: cleanHealthText(q.why_asking) ?? "", answer_type: q.answer_type, options: optionsFor(q.answer_type, q.options), working_causes };
   }
   const r = raw.result;
   return {
-    kind: "done", working_causes,
+    kind: "done", working_causes, focus,
     result: {
       summary: cleanHealthText(r?.summary) ?? "Thanks for answering. Here is how your answers fit with your reports.",
+      value_insights: (r?.value_insights ?? []).slice(0, 10).flatMap(v => { const item = cleanHealthText(v.item); const meaning = cleanHealthText(v.meaning); return item && meaning ? [{ item, meaning }] : []; }),
       likely_causes: (r?.likely_causes ?? []).slice(0, 5).flatMap(c => { const title = cleanHealthText(c.title); const evidence_for = cleanList(c.evidence_for); return title && evidence_for.length ? [{ ...c, title, evidence_for, evidence_against: cleanList(c.evidence_against), what_would_confirm: cleanHealthText(c.what_would_confirm) ?? "" }] : []; }),
       tests_to_upload: (r?.tests_to_upload ?? []).slice(0, 6).flatMap(t => { const test = cleanHealthText(t.test); const reason = cleanHealthText(t.reason); return test && reason ? [{ test, reason }] : []; }),
       specialist_to_consider: cleanHealthText(r?.specialist_to_consider),
@@ -131,4 +141,11 @@ export function urgentSigns(input: InterviewInput): EmergencySign[] {
     ...(input.complaint ? redFlagsInText(input.complaint) : []),
     ...input.answers.flatMap(redFlagsInAnswer),
   ])];
+}
+
+const key = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
+/** The AI's explanation for one focus item, matched by name in either direction ("Hb" ↔ "Haemoglobin (Hb)"). */
+export function insightFor(item: FocusItem, insights: { item: string; meaning: string }[]) {
+  const k = key(item.item);
+  return insights.find(v => { const o = key(v.item); return !!o && !!k && (o === k || o.includes(k) || k.includes(o)); });
 }
