@@ -39,7 +39,6 @@ export const processRecord = createServerFn({ method: "POST" })
       try { record = await extractRecord(bytes, timer); }
       catch (error) { if (error instanceof AiError) failure = aiErrorMessage(error); throw error; }
       const { pageCount, ...stored } = record;
-      if (pageCount > 25) throw new Error("Too many pages");
       const summary: Record<string, Json> = { record: stored, file_hash: hash, pages: pageCount, timings: timer.timings, ai_calls: timer.aiCalls };
       const { error: saveError } = await supabase.from("reports").update({
         status: "done", summary,

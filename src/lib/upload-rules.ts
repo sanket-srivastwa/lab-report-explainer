@@ -8,11 +8,6 @@ export function validatePdf(file: { name: string; type: string; size: number }):
   return null;
 }
 
-export const MAX_PDF_PAGES = 25;
-/** Returns an error message, or null when the page count is acceptable. */
-export function validatePageCount(pages: number): string | null {
-  return pages > MAX_PDF_PAGES ? `This PDF has ${pages} pages. Please choose a report with ${MAX_PDF_PAGES} pages or fewer.` : null;
-}
 
 export async function sha256Hex(data: ArrayBuffer) {
   return Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", data)), b => b.toString(16).padStart(2, "0")).join("");

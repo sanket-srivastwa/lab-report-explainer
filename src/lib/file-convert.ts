@@ -6,7 +6,7 @@
  * - DOCX: its paragraphs and table rows become a text PDF, which keeps a readable text layer.
  * Output dates are fixed so the same input gives the same bytes (used to spot repeat uploads).
  */
-import { MAX_PDF_BYTES, MAX_PDF_PAGES } from "@/lib/upload-rules";
+import { MAX_PDF_BYTES } from "@/lib/upload-rules";
 
 export type PickedKind = "pdf" | "docx" | "image";
 export const ACCEPT = "application/pdf,.pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,.docx,image/png,image/jpeg,image/webp,image/heic,image/heif,.png,.jpg,.jpeg,.webp,.heic,.heif";
@@ -222,6 +222,5 @@ export async function toPdf(files: File[]): Promise<{ bytes: Uint8Array; pages: 
   let pages: number;
   try { pages = (await PDFDocument.load(bytes, { ignoreEncryption: true, updateMetadata: false })).getPageCount(); }
   catch { throw new ConvertError("This PDF couldn't be opened. Please choose another file."); }
-  if (pages > MAX_PDF_PAGES) throw new ConvertError(`"${files[0]!.name}" has ${pages} pages. Please choose a report with ${MAX_PDF_PAGES} pages or fewer.`);
   return { bytes, pages, kind };
 }

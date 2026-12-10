@@ -51,7 +51,6 @@ export const processReport = createServerFn({ method: "POST" })
         }
         throw error;
       }
-      if (extracted.pageCount > 25) throw new Error("Too many pages");
       await supabase.from("reports").update({ summary: { progress: "checking" } }).eq("id", report.id);
       const date = report.report_date ?? (extracted.report_date && /^\d{4}-\d{2}-\d{2}$/.test(extracted.report_date) && !Number.isNaN(Date.parse(extracted.report_date)) ? extracted.report_date : null);
       const previous: import("@/lib/report-analysis").PreviousResult[] = [];
