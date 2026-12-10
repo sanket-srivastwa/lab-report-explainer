@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
-import { AlertTriangle, ArrowDown, ArrowLeft, ArrowRight, ArrowUp, ClipboardList, FileText, FlaskConical, Info, Loader2, Minus, Phone, Printer, RotateCcw, Sparkles, Stethoscope, Undo2, Upload } from "lucide-react";
+import { AlertTriangle, ArrowDown, ArrowLeft, ArrowRight, ArrowUp, ClipboardList, FileText, FlaskConical, Info, Loader2, MapPin, Minus, Phone, Printer, RotateCcw, Sparkles, Stethoscope, Undo2, Upload } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { nextQuestion } from "@/lib/symptom-checker.functions";
@@ -10,6 +10,8 @@ import { TestPanelList } from "@/components/test-panel-list";
 import type { profileLines } from "@/lib/patient-profile";
 import { AboutYou } from "@/components/about-you-summary";
 import { ImmersiveShell } from "@/components/immersive-shell";
+import { DoctorFinder } from "@/components/doctor-finder";
+import { specialtiesIn } from "@/lib/doctors";
 import { EMERGENCY_SIGNS, insightFor, MAX_ANSWER, MAX_COMPLAINT, MAX_QUESTIONS, redFlagsInText, type EmergencySign, type AgendaItem, type FocusItem, type InterviewAnswer, type InterviewStep } from "@/lib/symptom-checker";
 
 type QuestionStep = Extract<InterviewStep, { kind: "question" }>;
@@ -314,6 +316,7 @@ function Result({ step, answers, complaint, onBack, about, hasReports }: { step:
   const r = step.result;
   const focus = step.focus;
   const symptomsOnly = !focus;
+  const [finding, setFinding] = useState(false);
   const unmatched = focus ? r.value_insights.filter(v => !focus.abnormal.some(f => insightFor(f, [v]))) : [];
 
   // With no reports there is no Insights page to send people to, so a symptoms-only check lists the tests to get here.
@@ -354,7 +357,9 @@ function Result({ step, answers, complaint, onBack, about, hasReports }: { step:
     </Card>}
 
     <div className="grid gap-4 md:grid-cols-2">
-      {r.specialist_to_consider && <Card><p className="mb-1 flex items-center gap-2 font-semibold"><Stethoscope className="size-5 text-primary" aria-hidden />Who to see</p><p>{r.specialist_to_consider}</p></Card>}
+      {r.specialist_to_consider && <Card className="flex flex-col gap-3"><p className="flex items-center gap-2 font-semibold"><Stethoscope className="size-5 text-primary" aria-hidden />Who to see</p><p className="flex-1">{r.specialist_to_consider}</p>
+        <Button className="self-start print:hidden" onClick={() => setFinding(true)}><MapPin aria-hidden />Find a doctor near me</Button>
+        {finding && <DoctorFinder specialties={specialtiesIn(r.specialist_to_consider)} onClose={() => setFinding(false)} />}</Card>}
       {r.seek_care_sooner_if.length > 0 && <Card><p className="mb-2 flex items-center gap-2 font-semibold"><AlertTriangle className="size-5 text-primary" aria-hidden />See a doctor sooner if…</p><ul className="list-disc space-y-1 pl-5">{r.seek_care_sooner_if.map(x => <li key={x}>{x}</li>)}</ul></Card>}
     </div>
     <AnswerList answers={answers} />

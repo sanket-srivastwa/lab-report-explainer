@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const { ask } = vi.hoisted(() => ({ ask: vi.fn() }));
 vi.mock("@tanstack/react-start", () => ({ useServerFn: () => ask }));
 vi.mock("@/lib/symptom-checker.functions", () => ({ nextQuestion: vi.fn() }));
+vi.mock("@/lib/doctors.functions", () => ({ findDoctors: vi.fn() }));
 vi.mock("@tanstack/react-router", () => ({ Link: ({ children }: { children: React.ReactNode }) => <a href="#">{children}</a> }));
 import { SymptomChecker } from "@/components/symptom-checker";
 

@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const { ask } = vi.hoisted(() => ({ ask: vi.fn() }));
 vi.mock("@tanstack/react-start", () => ({ useServerFn: () => ask }));
 vi.mock("@/lib/symptom-checker.functions", () => ({ nextQuestion: vi.fn() }));
+vi.mock("@/lib/doctors.functions", () => ({ findDoctors: vi.fn() }));
 vi.mock("@tanstack/react-router", () => ({ Link: ({ children, to }: { children: React.ReactNode; to: string }) => <a href={to}>{children}</a> }));
 import { GetStarted } from "@/components/get-started";
 import { SymptomChecker } from "@/components/symptom-checker";
@@ -142,5 +143,19 @@ describe("Safety screen buttons", () => {
     expect(screen.getByRole("button", { name: "Continue" })).toBeEnabled();
     fireEvent.change(screen.getByRole("textbox"), { target: { value: "  " } });
     expect(none).toBeEnabled();
+  });
+});
+
+describe("Who to see", () => {
+  it("opens a full-screen doctor search for the specialist named", async () => {
+    const withSpecialist = result(focus);
+    (withSpecialist.step.result as Record<string, unknown>)["specialist_to_consider"] = "A haematologist, or your GP first";
+    ask.mockResolvedValueOnce(withSpecialist);
+    render(<SymptomChecker reportId={REPORT} />);
+    passScreen();
+    fireEvent.click(await screen.findByRole("button", { name: "Find a doctor near me" }));
+    const dialog = await screen.findByRole("dialog", { name: "Find a doctor" });
+    expect(within(dialog).getByRole("heading", { name: "Find a haematologist near you" })).toBeInTheDocument();
+    expect(within(dialog).getByRole("button", { name: "Use my location" })).toBeInTheDocument();
   });
 });
