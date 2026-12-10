@@ -27,7 +27,7 @@ describe("Report dates", () => {
     expect(safeReportDate("2026-02-31", { today })).toBeNull();
     expect(safeReportDate("1901-05-05", { today })).toBeNull();
     expect(safeReportDate("1990-05-05", { today, dob: "1992-01-01" })).toBeNull();
-    expect(safeReportDate("05/11/2026", { today })).toBeNull();
+    expect(safeReportDate("05/11/2026", { today })).toBe("2026-11-05"); // printed formats are read now
     expect(safeReportDate(null)).toBeNull();
   });
 });
