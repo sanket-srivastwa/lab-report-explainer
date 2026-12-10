@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { arrange, distanceKm, findDoctorsSchema, score, specialtiesIn, type Doctor } from "@/lib/doctors";
-import { searchDoctors, toDoctor } from "@/lib/doctors.server";
+import { geoToDoctor, searchDoctors, toDoctor } from "@/lib/doctors.server";
 
 const doc = (over: Partial<Doctor>): Doctor => ({ id: "x", name: "Dr X", address: null, type: null, rating: null, reviews: 0, distance_km: null, open_now: null, phone: null, maps_url: null, website: null, ...over });
 
@@ -9,6 +9,9 @@ describe("specialtiesIn", () => {
     expect(specialtiesIn("A haematologist, or your GP first")).toEqual(["Haematologist", "General physician"]);
     expect(specialtiesIn("An endocrinologist for thyroid; a gastroenterologist if pain continues")).toEqual(["Endocrinologist", "Gastroenterologist", "General physician"]);
     expect(specialtiesIn(null)).toEqual(["General physician"]);
+    // Insights lists several specialists; all of them become choices.
+    expect(specialtiesIn("General physician or cardiologist; Endocrinologist or diabetologist; Endocrinologist; General physician or haematologist; Nephrologist"))
+      .toEqual(["Haematologist", "Cardiologist", "Endocrinologist", "Nephrologist", "General physician"]);
   });
 });
 
@@ -42,8 +45,9 @@ describe("input and distance", () => {
 
 describe("searchDoctors", () => {
   afterEach(() => { vi.unstubAllEnvs(); });
-  it("says when no Google key is set, without calling Google", async () => {
+  it("says when no key is set, without calling anyone", async () => {
     vi.stubEnv("GOOGLE_MAPS_API_KEY", "");
+    vi.stubEnv("GEOAPIFY_API_KEY", "");
     const f = vi.fn();
     expect(await searchDoctors({ specialty: "Cardiologist", place: "Pune", radius_km: 10 }, f)).toMatchObject({ ok: false, not_configured: true });
     expect(f).not.toHaveBeenCalled();
@@ -59,10 +63,44 @@ describe("searchDoctors", () => {
     expect(url).toContain("places:searchText");
     expect((init.headers as Record<string, string>)["X-Goog-Api-Key"]).toBe("test-key");
     expect(String(init.body)).not.toContain("test-key");
-    expect(r).toMatchObject({ ok: true, doctors: [{ id: "p1", name: "Heart Care Clinic", rating: 4.6, reviews: 210, open_now: true, website: null }] });
+    expect(r).toMatchObject({ ok: true, source: "google", doctors: [{ id: "p1", name: "Heart Care Clinic", rating: 4.6, reviews: 210, open_now: true, website: null }] });
     if (r.ok) expect(r.doctors).toHaveLength(1);
   });
   it("drops places without a name", () => {
     expect(toDoctor({ id: "a" }, null)).toBeNull();
+  });
+
+  it("uses Geoapify when there is no Google key: pin code to coordinates, then nearby clinics, key never logged", async () => {
+    vi.stubEnv("GOOGLE_MAPS_API_KEY", "");
+    vi.stubEnv("GEOAPIFY_API_KEY", "geo-key");
+    const err = vi.spyOn(console, "error").mockImplementation(() => {});
+    const urls: string[] = [];
+    const f = vi.fn(async (url: string) => {
+      urls.push(url);
+      if (url.includes("/geocode/")) return new Response(JSON.stringify({ results: [{ lat: 12.9352, lon: 77.6245 }] }));
+      if (url.includes("clinic_or_praxis.haematology")) return new Response("bad category", { status: 400 });
+      return new Response(JSON.stringify({ features: [
+        { properties: { place_id: "g1", name: "City Clinic", formatted: "1 Main Rd, Koramangala", lat: 12.94, lon: 77.62, categories: ["healthcare", "healthcare.clinic_or_praxis"], contact: { phone: "+91 80 1234 5678" }, website: "cityclinic.in" } },
+        { properties: { place_id: "g2", lat: 12.94, lon: 77.62 } },
+      ] }));
+    });
+    const r = await searchDoctors({ specialty: "Haematologist", place: "560034", radius_km: 10 }, f as unknown as typeof fetch);
+    expect(urls[0]).toContain("type=postcode");
+    expect(urls[0]).toContain("countrycode%3Ain");
+    expect(urls[1]).toContain("healthcare.clinic_or_praxis.haematology");
+    expect(urls[2]).toContain("categories=healthcare.clinic_or_praxis%2Chealthcare.hospital");
+    expect(r).toMatchObject({ ok: true, source: "geoapify", broadened: true, doctors: [{ id: "g1", name: "City Clinic", type: "Clinic", rating: null, phone: "+91 80 1234 5678", website: "https://cityclinic.in" }] });
+    if (r.ok) { expect(r.doctors).toHaveLength(1); expect(r.doctors[0]!.distance_km).toBeLessThan(2); }
+    expect(JSON.stringify(err.mock.calls)).not.toContain("geo-key");
+    err.mockRestore();
+  });
+  it("reports an unknown place", async () => {
+    vi.stubEnv("GOOGLE_MAPS_API_KEY", "");
+    vi.stubEnv("GEOAPIFY_API_KEY", "geo-key");
+    const f = vi.fn(async () => new Response(JSON.stringify({ results: [] })));
+    expect(await searchDoctors({ specialty: "Cardiologist", place: "nowhere-xyz", radius_km: 5 }, f as unknown as typeof fetch)).toMatchObject({ ok: false });
+  });
+  it("labels specialist clinics", () => {
+    expect(geoToDoctor({ properties: { place_id: "a", name: "Heart Centre", lat: 1, lon: 1, categories: ["healthcare.clinic_or_praxis.cardiology"] } }, { lat: 1, lng: 1 })?.type).toBe("Cardiology clinic");
   });
 });

@@ -3,6 +3,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, describe, expect, it, vi } from "vitest";
 vi.mock("@tanstack/react-start", () => ({ useServerFn: () => () => new Promise(() => {}) }));
 vi.mock("@/lib/health-picture.functions", () => ({ generateHealthPicture: vi.fn() }));
+vi.mock("@/lib/doctors.functions", () => ({ findDoctors: vi.fn() }));
 vi.mock("@tanstack/react-router", () => ({ Link: ({ children, to }: { children: React.ReactNode; to: string }) => <a href={to}>{children}</a> }));
 import { HealthPicturePage } from "@/components/health-picture";
 import type { TrendRow } from "@/lib/trends-presentation";

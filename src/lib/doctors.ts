@@ -7,7 +7,9 @@ export type Doctor = {
   rating: number | null; reviews: number; distance_km: number | null; open_now: boolean | null;
   phone: string | null; maps_url: string | null; website: string | null;
 };
-export type FindDoctorsResult = { ok: true; doctors: Doctor[] } | { ok: false; error: string; not_configured?: boolean };
+export type DoctorSource = "google" | "geoapify";
+/** broadened: there was no listing for that specialist nearby, so all clinics and hospitals are shown. */
+export type FindDoctorsResult = { ok: true; doctors: Doctor[]; source: DoctorSource; broadened?: boolean } | { ok: false; error: string; not_configured?: boolean };
 
 export const RADIUS_KM = [5, 10, 25] as const;
 export const findDoctorsSchema = z.object({
@@ -21,29 +23,32 @@ export const findDoctorsSchema = z.object({
 export type FindDoctorsInput = z.input<typeof findDoctorsSchema>;
 
 /** Search terms for specialists, matched against the AI's free-text "who to see" advice. Order: first match wins. */
-const SPECIALTIES: { term: string; match: RegExp }[] = [
-  { term: "Haematologist", match: /h(a)?ematolog/i },
-  { term: "Cardiologist", match: /cardiolog|heart specialist/i },
-  { term: "Endocrinologist", match: /endocrinolog|diabetolog|thyroid specialist|hormone specialist/i },
-  { term: "Gastroenterologist", match: /gastroenterolog|gastro\b/i },
-  { term: "Hepatologist", match: /hepatolog|liver specialist/i },
-  { term: "Nephrologist", match: /nephrolog|kidney specialist/i },
-  { term: "Pulmonologist", match: /pulmonolog|chest physician|lung specialist|respiratory/i },
-  { term: "Neurologist", match: /neurolog/i },
-  { term: "Rheumatologist", match: /rheumatolog/i },
-  { term: "Dermatologist", match: /dermatolog|skin specialist/i },
-  { term: "Gynaecologist", match: /gyn(a)?ecolog|obstetric/i },
-  { term: "Urologist", match: /urolog/i },
-  { term: "Oncologist", match: /oncolog|cancer specialist/i },
-  { term: "Orthopaedic doctor", match: /orthop(a)?edic/i },
-  { term: "Psychiatrist", match: /psychiatr/i },
-  { term: "ENT specialist", match: /\bENT\b|ear,? nose/i },
-  { term: "Ophthalmologist", match: /ophthalmolog|eye specialist/i },
-  { term: "Paediatrician", match: /p(a)?ediatric/i },
-  { term: "Infectious disease specialist", match: /infectious disease/i },
-  { term: "Internal medicine physician", match: /internal medicine|internist/i },
+/** osm: the Geoapify category, healthcare.clinic_or_praxis.<osm>. */
+const SPECIALTIES: { term: string; match: RegExp; osm: string }[] = [
+  { term: "Haematologist", match: /h(a)?ematolog/i, osm: "haematology" },
+  { term: "Cardiologist", match: /cardiolog|heart specialist/i, osm: "cardiology" },
+  { term: "Endocrinologist", match: /endocrinolog|diabetolog|thyroid specialist|hormone specialist/i, osm: "endocrinology" },
+  { term: "Gastroenterologist", match: /gastroenterolog|gastro\b/i, osm: "gastroenterology" },
+  { term: "Hepatologist", match: /hepatolog|liver specialist/i, osm: "gastroenterology" },
+  { term: "Nephrologist", match: /nephrolog|kidney specialist/i, osm: "nephrology" },
+  { term: "Pulmonologist", match: /pulmonolog|chest physician|lung specialist|respiratory/i, osm: "pulmonology" },
+  { term: "Neurologist", match: /neurolog/i, osm: "neurology" },
+  { term: "Rheumatologist", match: /rheumatolog/i, osm: "rheumatology" },
+  { term: "Dermatologist", match: /dermatolog|skin specialist/i, osm: "dermatology" },
+  { term: "Gynaecologist", match: /gyn(a)?ecolog|obstetric/i, osm: "gynaecology" },
+  { term: "Urologist", match: /urolog/i, osm: "urology" },
+  { term: "Oncologist", match: /oncolog|cancer specialist/i, osm: "oncology" },
+  { term: "Orthopaedic doctor", match: /orthop(a)?edic/i, osm: "orthopaedics" },
+  { term: "Psychiatrist", match: /psychiatr/i, osm: "psychiatry" },
+  { term: "ENT specialist", match: /\bENT\b|ear,? nose/i, osm: "otolaryngology" },
+  { term: "Ophthalmologist", match: /ophthalmolog|eye specialist/i, osm: "ophthalmology" },
+  { term: "Paediatrician", match: /p(a)?ediatric/i, osm: "paediatrics" },
+  { term: "Infectious disease specialist", match: /infectious disease/i, osm: "general" },
+  { term: "Internal medicine physician", match: /internal medicine|internist/i, osm: "general" },
 ];
 export const GENERAL_TERM = "General physician";
+/** Geoapify category slug for a search term; general practice when unknown. */
+export const osmCategory = (term: string) => SPECIALTIES.find(s => s.term === term)?.osm ?? "general";
 
 /** Specialists named in the advice, most specific first, always ending with a general physician. */
 export function specialtiesIn(advice: string | null | undefined): string[] {

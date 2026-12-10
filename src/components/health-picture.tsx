@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
-import { AlertTriangle, ArrowDown, ArrowUp, ChevronDown, ClipboardCopy, FileSearch, FileText, Link2, Loader2, Pill, Printer, RefreshCw, Sparkles, Stethoscope, Upload } from "lucide-react";
+import { AlertTriangle, ArrowDown, ArrowUp, ChevronDown, ClipboardCopy, FileSearch, FileText, Link2, Loader2, MapPin, Pill, Printer, RefreshCw, Sparkles, Stethoscope, Upload } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { STATUS_STYLE } from "@/components/status-badge";
 import { TrendsLineChart } from "@/components/trends-line-chart";
@@ -16,6 +16,8 @@ import { normalizeStatus, STATUS_LABEL } from "@/lib/result-status";
 import { trendsQuery } from "@/lib/trends-query";
 import { AboutYou } from "@/components/about-you-summary";
 import { TestPanelList } from "@/components/test-panel-list";
+import { DoctorFinder } from "@/components/doctor-finder";
+import { specialtiesIn } from "@/lib/doctors";
 import type { profileLines } from "@/lib/patient-profile";
 import { buildParameters, fullDate, shortDate } from "@/lib/trends-presentation";
 
@@ -205,9 +207,12 @@ function NextSteps({ picture }: { picture: HealthPicture }) {
   const [copied, setCopied] = useState(false);
   const [open, setOpen] = useState(false);
   const q = picture.questions_for_doctor;
+  const [finding, setFinding] = useState(false);
   async function copy() { await navigator.clipboard.writeText(q.map(x => `☐ ${x}`).join("\n")); setCopied(true); setTimeout(() => setCopied(false), 2000); }
   return <div className="grid gap-4 md:grid-cols-2">
-    {picture.specialists.length > 0 && <Card><p className="mb-2 flex items-center gap-2 font-semibold"><Stethoscope className="size-5 text-primary" aria-hidden />Who to see</p><ul className="space-y-1">{picture.specialists.map(s => <li key={s.cluster_id}><span className="font-medium">{s.specialist}</span><span className="text-muted-foreground"> for {s.title.toLowerCase()}</span></li>)}</ul></Card>}
+    {picture.specialists.length > 0 && <Card className="flex flex-col gap-3"><p className="flex items-center gap-2 font-semibold"><Stethoscope className="size-5 text-primary" aria-hidden />Who to see</p><ul className="flex-1 space-y-1">{picture.specialists.map(s => <li key={s.cluster_id}><span className="font-medium">{s.specialist}</span><span className="text-muted-foreground"> for {s.title.toLowerCase()}</span></li>)}</ul>
+      <Button className="self-start print:hidden" onClick={() => setFinding(true)}><MapPin aria-hidden />Find a doctor near me</Button>
+      {finding && <DoctorFinder specialties={specialtiesIn(picture.specialists.map(s => s.specialist).join("; "))} onClose={() => setFinding(false)} />}</Card>}
     {picture.seek_care_sooner_if.length > 0 && <Card><p className="mb-2 flex items-center gap-2 font-semibold"><AlertTriangle className="size-5 text-primary" aria-hidden />See a doctor sooner if…</p><ul className="list-disc space-y-1 pl-5">{picture.seek_care_sooner_if.map(x => <li key={x}>{x}</li>)}</ul></Card>}
     {/* Warning signs stay visible; only the longer question list folds. */}
     {q.length > 0 && <Card className="md:col-span-2"><div className="flex flex-wrap items-center justify-between gap-2"><button type="button" aria-expanded={open} aria-controls="doctor-questions" onClick={() => setOpen(v => !v)} className="flex items-center gap-2 text-left font-semibold"><ChevronDown className={`size-5 text-muted-foreground transition-transform print:hidden ${open ? "rotate-180" : ""}`} aria-hidden />Questions for your doctor <span className="font-normal text-muted-foreground">({q.length})</span></button>{open && <Button size="sm" variant="outline" onClick={copy} className="print:hidden"><ClipboardCopy aria-hidden />{copied ? "Copied" : "Copy"}</Button>}</div><ul id="doctor-questions" className={`mt-3 space-y-2 ${open ? "" : "hidden print:block"}`}>{q.map(x => <li key={x}><label className="flex items-start gap-3"><input type="checkbox" className="mt-1 size-4 accent-[var(--primary)]" /><span>{x}</span></label></li>)}</ul></Card>}
