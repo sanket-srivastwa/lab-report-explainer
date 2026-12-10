@@ -1,6 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
-import { buildAgenda, currentTarget, interviewInputSchema, maxQuestions, sanitizeStep, urgentSigns, type AgendaItem, type FocusSummary, type InterviewStep } from "@/lib/symptom-checker";
+import { buildAgenda, currentTarget, interviewInputSchema, maxQuestions, sanitizeStep, unanswerableQuestion, urgentSigns, type AgendaItem, type FocusSummary, type InterviewStep } from "@/lib/symptom-checker";
 import { unsuitableQuestion } from "@/lib/patient-profile";
 
 /** waiting: the report is still being read (ask again shortly); report_failed: it could not be read (continue with symptoms only). */
@@ -53,9 +53,13 @@ export const nextQuestion = createServerFn({ method: "POST" })
         reports, complaint: data.complaint, answers: data.answers, question_limit: cap, must_finish: data.answers.length >= cap,
       };
       let raw = await generateInterviewStep(payload);
-      // One retry when the question doesn't suit the patient (e.g. periods for a man).
-      if (!raw.done && raw.question && unsuitableQuestion(raw.question.text, profile)) {
-        raw = await generateInterviewStep({ ...payload, avoid: `Do not ask: "${raw.question.text}". It does not apply to this patient (sex ${profile?.sex}, age ${profile?.age_years}).` });
+      // One retry when the question doesn't suit the patient (e.g. periods for a man), or a patient
+      // couldn't answer it (about a test value instead of a symptom). sanitizeStep catches a second miss.
+      if (!raw.done && raw.question) {
+        const q = raw.question.text;
+        const why = unsuitableQuestion(q, profile) ? `It does not apply to this patient (sex ${profile?.sex}, age ${profile?.age_years}).`
+          : unanswerableQuestion(q, agenda) ? `A patient can't answer it: ${unanswerableQuestion(q, agenda)}. Ask about a symptom they feel, their diet, habits or history instead, with no test names or numbers.` : null;
+        if (why) raw = await generateInterviewStep({ ...payload, avoid: `Do not ask: "${q}". ${why}` });
       }
       return { ok: true, step: sanitizeStep(raw, data.answers.length, cap, focus, { agenda, target, profile }) };
     } catch (e) {

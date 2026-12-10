@@ -22,7 +22,10 @@ What to ask:
 
 How to choose the next question:
 - Keep 2 to 5 working causes, grounded in the reports and the answers. Each question must target the causes it would most change ("Are you facing tiredness when climbing stairs?", "Have your periods been heavier than usual?", "Do you crave ice or chew ice?", "Any numbness or tingling in your hands or feet?").
-- Ask about one thing only, in plain words a patient understands, using "you". Never repeat a question already asked. Ask about age group or sex only if it changes the ranking and is not already known.
+- Every question must be about something the patient can notice or knows from their own life: a symptom they feel (tiredness, breathlessness, tingling, pain, hair fall), how often or how long, their diet, habits, periods, medicines they take, past illnesses or family history. A patient cannot answer questions about their test values or about what is causing them.
+  Never put test names, abbreviations (MCV, ALT, TSH, HbA1c…), numbers, units or medical mechanisms (absorption, indices, inflammation, bone marrow) in question.text. Never make question.text a statement. The value belongs only in why_asking.
+  Bad: "Your MCV is 86." / "Is your MCV low because of poor absorption?" / "Do you have chronic inflammation?". Good, for a low MCV: "Do you feel tired or out of breath on stairs more than before?", "Do you eat meat, fish or eggs most weeks?", "Have your periods been heavy or long?", "Do you often have tummy upset or loose stools?".
+- Ask about one thing only, in plain words a patient understands, using "you", ending with a question mark. Never repeat a question already asked. Ask about age group or sex only if it changes the ranking and is not already known.
 - answer_type: "yes_no" for presence of a symptom, "frequency" for how often, "severity" for how bad, "duration" for how long, "choice" only when you give 2 to 6 short options of your own.
 - why_asking: one short sentence on what the answer helps tell apart, without naming a cause as certain.
 - working_causes: the current ranking, with change "new", "up", "down" or "same" compared with before the last answer.

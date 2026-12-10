@@ -180,11 +180,38 @@ export type StepContext = { agenda?: AgendaItem[]; target?: AgendaItem | null; p
 const cleanList = (xs: string[]) => xs.map(cleanHealthText).filter((x): x is string => !!x);
 
 /** Applies the cap, the fixed answer options and the wording filter to the AI's step. */
+const QUESTION_START = /^(do|does|did|have|has|had|are|is|was|were|how|when|what|which|where|who|any|can|could|would|will|in|over|since|after|before|during)\b/i;
+const TEST_WORDS = /\b(mcv|mch|mchc|rdw|hct|pcv|tlc|wbc|rbc|esr|crp|alt|ast|sgpt|sgot|alp|ggt|tsh|t3|t4|ft3|ft4|hba1c|ldl|hdl|vldl|egfr|bun|inr|psa|ferritin|transferrin|tibc|haemoglobin|hemoglobin|platelet|creatinine|bilirubin|triglyceride|cholesterol|albumin|globulin|eosinophil|neutrophil|lymphocyte|monocyte|basophil|indices|absorption|malabsorption|inflammation|bone marrow|values?|report|result)s?\b/i;
+const NUMBER_UNIT = /\d(\.\d+)?\s*(%|fl|pg|g\/dl|mg\/dl|mmol|µ|iu|u\/l|ng|nmol|pmol|cells)|\d+\.\d+/i;
+/**
+ * Why a question can't be answered by a patient, or null when it can: it must be a question about
+ * something they feel or know (symptoms, diet, habits, history), not their test values or causes.
+ */
+export function unanswerableQuestion(text: string, agenda: { item: string }[] = []): string | null {
+  const t = text.trim();
+  if (!t.endsWith("?") || !QUESTION_START.test(t)) return "it is not a question";
+  if (/^your\b/i.test(t)) return "it is a statement about a result";
+  if (NUMBER_UNIT.test(t)) return "it quotes a test value";
+  if (TEST_WORDS.test(t)) return "it asks about a test or a medical mechanism";
+  const k = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
+  const words = t.split(/[^A-Za-z0-9]+/).map(k).filter(w => w.length >= 2);
+  if (agenda.some(a => { const name = k(a.item.replace(/\(.*?\)/g, "")); const abbr = /\(([^)]+)\)/.exec(a.item)?.[1]; return (name.length >= 3 && k(t).includes(name)) || (!!abbr && words.includes(k(abbr))); })) return "it names a test";
+  return null;
+}
+/** Used when the AI keeps asking about values: a symptom question a patient can always answer. */
+export const FALLBACK_QUESTION = "Have you noticed any change in how you feel lately, such as tiredness, weakness, aches, or changes in appetite, sleep or weight?";
+
 export function sanitizeStep(raw: InterviewStepAi, answered: number, cap = MAX_QUESTIONS, focus: FocusSummary | null = null, { agenda = [], target = null, profile = null }: StepContext = {}): InterviewStep {
   const working_causes = raw.working_causes.slice(0, 5).flatMap(c => { const t = cleanHealthText(c.title); return t ? [{ ...c, title: t }] : []; });
   const q = raw.question;
   const text = q ? cleanHealthText(q.text) : null;
   if (!raw.done && q && text && answered < cap && !unsuitableQuestion(text, profile)) {
+    // Last line of defence: a question about test values is swapped for one about how the patient feels.
+    if (unanswerableQuestion(text, agenda)) {
+      const about = resolveAbout(q.about, agenda, target);
+      const agenda_index = about ? agenda.indexOf(about) : null;
+      return { kind: "question", text: FALLBACK_QUESTION, why_asking: cleanHealthText(q.why_asking) ?? "", answer_type: "yes_no", options: optionsFor("yes_no", []), working_causes, about, agenda_index: agenda_index != null && agenda_index >= 0 ? agenda_index : null, agenda_total: agenda.length };
+    }
     const about = resolveAbout(q.about, agenda, target);
     const agenda_index = about ? agenda.indexOf(about) : null;
     return { kind: "question", text, why_asking: cleanHealthText(q.why_asking) ?? "", answer_type: q.answer_type, options: optionsFor(q.answer_type, q.options), working_causes, about, agenda_index: agenda_index != null && agenda_index >= 0 ? agenda_index : null, agenda_total: agenda.length };
