@@ -74,6 +74,20 @@ describe("Symptom check after an upload", () => {
   });
 });
 
+describe("Start over", () => {
+  it("can be undone until the new check gets an answer", async () => {
+    ask.mockResolvedValueOnce(result(focus));
+    render(<SymptomChecker reportId={REPORT} />);
+    passScreen();
+    await screen.findByRole("heading", { name: "Your report at a glance" });
+    fireEvent.click(screen.getByRole("button", { name: "Start over" }));
+    expect(screen.queryByRole("heading", { name: "Your report at a glance" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Go back to my last check" }));
+    expect(screen.getByRole("heading", { name: "Your report at a glance" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Go back to my last check" })).toBeNull();
+  });
+});
+
 describe("Symptom check without any reports", () => {
   it("hides 'Start from my reports' and leads with the tests to get done", async () => {
     ask.mockResolvedValueOnce(result(null));
