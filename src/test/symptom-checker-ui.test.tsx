@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const { ask } = vi.hoisted(() => ({ ask: vi.fn() }));
 vi.mock("@tanstack/react-start", () => ({ useServerFn: () => ask }));
@@ -23,6 +23,20 @@ describe("Symptom check page", () => {
     fireEvent.click(screen.getByRole("button", { name: "Continue" }));
     expect(screen.getByRole("alert")).toHaveTextContent("Please get medical help now");
     expect(ask).toHaveBeenCalledTimes(1);
+  });
+
+  it("plays the questions full-screen like About you, and can be closed and reopened", async () => {
+    ask.mockResolvedValueOnce(question("Do you get tired climbing stairs?"));
+    render(<SymptomChecker />);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Start from my reports" }));
+    const dialog = await screen.findByRole("dialog", { name: "Symptom check" });
+    expect(await within(dialog).findByRole("heading", { name: "Do you get tired climbing stairs?" })).toBeInTheDocument();
+    expect(within(dialog).getByText("It helps tell causes apart.")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Close (your answers are kept)" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    fireEvent.click(screen.getByRole("button", { name: "Back to full screen" }));
+    expect(await screen.findByRole("dialog", { name: "Symptom check" })).toBeInTheDocument();
   });
 
   it("shows crisis helplines when self-harm is ticked", async () => {

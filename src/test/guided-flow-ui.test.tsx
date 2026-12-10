@@ -96,7 +96,8 @@ describe("Symptom check without any reports", () => {
     fireEvent.change(screen.getByLabelText("What's bothering you most?"), { target: { value: "Tired all the time" } });
     fireEvent.click(screen.getByRole("button", { name: "Start with this" }));
     passScreen();
-    const headings = (await screen.findAllByRole("heading", { level: 2 })).map(h => h.textContent);
+    await screen.findByRole("heading", { name: "Tests to get done" });
+    const headings = screen.getAllByRole("heading", { level: 2 }).map(h => h.textContent);
     expect(headings[0]).toBe("Tests to get done");
     expect(screen.queryByRole("heading", { name: "Your report at a glance" })).toBeNull();
   });

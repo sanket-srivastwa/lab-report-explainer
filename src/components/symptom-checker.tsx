@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
-import { AlertTriangle, ArrowDown, ArrowLeft, ArrowRight, ArrowUp, ClipboardList, FileText, FlaskConical, Info, Loader2, MapPin, Minus, Phone, Printer, RotateCcw, Sparkles, Stethoscope, Undo2, Upload } from "lucide-react";
+import { AlertTriangle, ArrowDown, Check, ArrowLeft, ArrowRight, ArrowUp, ClipboardList, FileText, FlaskConical, Info, Loader2, MapPin, Minus, Phone, Printer, RotateCcw, Sparkles, Stethoscope, Undo2, Upload } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { nextQuestion } from "@/lib/symptom-checker.functions";
@@ -47,10 +47,12 @@ const STRENGTH_LABEL = { strong: "Strong evidence", moderate: "Moderate evidence
  * reportId: start right after an upload; questions begin with that report's out-of-range values.
  * hasReports: false hides "Start from my reports" (symptoms-only check that ends with tests to get).
  */
-export function SymptomChecker({ fromReports = false, reportId, hasReports = true, about = [], immersive = false }: { fromReports?: boolean; reportId?: string | undefined; hasReports?: boolean; about?: ReturnType<typeof profileLines>; immersive?: boolean }) {
+/** immersive is kept for callers; every check now plays full-screen once the questions start. */
+export function SymptomChecker({ fromReports = false, reportId, hasReports = true, about = [] }: { fromReports?: boolean; reportId?: string | undefined; hasReports?: boolean; about?: ReturnType<typeof profileLines>; immersive?: boolean }) {
   const [state, setState] = useState<State>(() => startFor(reportId));
   // Immersive: the questions play full-screen on a black stage; closing it (or finishing) shows the normal page.
-  const [inShell, setInShell] = useState(immersive);
+  // The questions play one per screen on the black stage, like About you. Closing it shows the normal page.
+  const [shellClosed, setShellClosed] = useState(false);
   const [restored, setRestored] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -82,6 +84,7 @@ export function SymptomChecker({ fromReports = false, reportId, hasReports = tru
   const answers = state.turns.flatMap(t => t.answer ? [t.answer] : []);
   const current = state.turns.at(-1);
   const working = state.done?.working_causes ?? current?.step.working_causes ?? [];
+  const inShell = !shellClosed && state.phase !== "intro" && state.phase !== "done";
 
   async function advance(next: State) {
     setState(next); setLoading(true); setError(null);
@@ -105,6 +108,7 @@ export function SymptomChecker({ fromReports = false, reportId, hasReports = tru
   function startScreen(complaint: string | null) {
     const c = complaint?.trim().slice(0, MAX_COMPLAINT) || null;
     const flags = c ? redFlagsInText(c) : [];
+    setShellClosed(false);
     setState({ ...INITIAL, phase: flags.length ? "urgent" : "interview", complaint: c, urgent: flags });
   }
   function finishScreen(emergency: EmergencySign[], extra: string) {
@@ -138,7 +142,7 @@ export function SymptomChecker({ fromReports = false, reportId, hasReports = tru
     if (state.turns.length <= 1) { if (!state.focusReportId) setState({ ...state, phase: "intro", turns: [] }); return; }
     setState({ ...state, turns: unanswer(state.turns.slice(0, -1)) });
   }
-  function restart() { savePrev(state); setPrevious(state); clear(); setError(null); setReportFailed(false); setState(startFor(reportId)); }
+  function restart() { setShellClosed(false); savePrev(state); setPrevious(state); clear(); setError(null); setReportFailed(false); setState(startFor(reportId)); }
   function undoRestart() { if (!previous) return; setError(null); setReportFailed(false); setState({ ...INITIAL, ...previous }); setPrevious(null); savePrev(null); }
   const undoBanner = previous && <Card className="flex flex-col gap-3 border-primary/40 sm:flex-row sm:items-center sm:justify-between print:hidden">
     <p>You started over. {previous.phase === "done" ? "Your last result" : "Your answers so far"} can still be brought back.</p>
@@ -147,13 +151,21 @@ export function SymptomChecker({ fromReports = false, reportId, hasReports = tru
 
   const stage = <>
     {state.phase === "intro" && <Intro fromReports={fromReports} hasReports={hasReports} onStart={startScreen} />}
-    {state.phase === "screen" && <EmergencyScreen onDone={finishScreen} onBack={() => setState({ ...state, phase: state.turns.length || state.focusReportId ? "interview" : "intro" })} loading={loading} />}
-    {state.phase === "waiting" && <Card><p role="status" className="flex items-center gap-2"><Loader2 className="size-4 animate-spin text-primary" aria-hidden />Reading your report… Your questions will start as soon as it's ready, usually within a minute.</p></Card>}
+    {state.phase === "screen" && <EmergencyScreen wizard={inShell} onDone={finishScreen} onBack={() => setState({ ...state, phase: state.turns.length || state.focusReportId ? "interview" : "intro" })} loading={loading} />}
+    {state.phase === "waiting" && (inShell ? <WizardWait title="Reading your report…" hint="Your questions will start as soon as it's ready, usually within a minute." />
+      : <Card><p role="status" className="flex items-center gap-2"><Loader2 className="size-4 animate-spin text-primary" aria-hidden />Reading your report… Your questions will start as soon as it's ready, usually within a minute.</p></Card>)}
     {state.phase !== "interview" && error && <ErrorBox message={error} onRetry={retry} />}
     {reportFailed && <Card className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"><p>You can still answer questions about your symptoms without this report.</p><Button onClick={withoutReport}>Continue with symptoms only</Button></Card>}
     {state.phase === "urgent" && <Urgent signs={state.urgent} onBack={back} />}
 
-    {state.phase === "interview" && <div className={`grid gap-6 ${inShell ? "" : "lg:grid-cols-[minmax(0,1fr)_300px]"}`}>
+    {state.phase === "interview" && inShell && <div className="space-y-8">
+      {current && !current.answer ? <WizardQuestion key={state.turns.length} step={current.step} number={state.turns.length} onAnswer={answer} disabled={loading} />
+        : loading ? <WizardWait title={answers.length ? "Thinking about your answer…" : "Reading your reports to choose the first question…"} />
+        : !error ? <div className="space-y-6 text-center"><h2 className="text-3xl font-semibold tracking-tight">Pick up where you left off</h2><Button size="lg" className="h-12 rounded-full px-8 text-base" onClick={retry}>Continue<ArrowRight aria-hidden /></Button></div> : null}
+      {error && !reportFailed && <ErrorBox message={error} onRetry={retry} onBack={state.turns.length ? back : undefined} />}
+      <Thinking causes={working} dark />
+    </div>}
+    {state.phase === "interview" && !inShell && <div className={`grid gap-6 ${inShell ? "" : "lg:grid-cols-[minmax(0,1fr)_300px]"}`}>
       <div className="space-y-4">
         <Progress answered={answers.length} step={current && !current.answer ? current.step : undefined} />
         {/* The warning-sign checklist is no longer asked up front; it's one click away at any point. */}
@@ -173,9 +185,20 @@ export function SymptomChecker({ fromReports = false, reportId, hasReports = tru
 
   if (inShell && state.phase !== "done") {
     const progress = state.phase === "interview" ? 0.08 + 0.9 * Math.min(1, answers.length / MAX_QUESTIONS) : 0.04;
+    const canBack = state.phase === "interview" && !!current && !current.answer && (state.turns.length > 1 || !state.focusReportId);
+    const footer = <div className="space-y-3">
+      {state.phase === "interview" && <div className="flex items-center justify-between gap-3">
+        {canBack ? <Button variant="ghost" size="lg" onClick={back} disabled={loading}><ArrowLeft aria-hidden />Back</Button> : <span />}
+        {/* The warning-sign checklist is no longer asked up front; it's one click away at any point. */}
+        <button type="button" onClick={() => setState({ ...state, phase: "screen" })} disabled={loading}
+          className="inline-flex items-center gap-1.5 text-sm font-medium text-red-400 underline-offset-4 hover:underline disabled:opacity-50">
+          <AlertTriangle className="size-4" aria-hidden />Feeling very unwell right now?
+        </button>
+      </div>}
+      <p className="text-center text-sm text-muted-foreground">Not a diagnosis. If you feel very unwell, seek urgent care.</p>
+    </div>;
     return <ImmersiveShell title="Symptom check" stepKey={`${state.phase}-${state.turns.length}-${current?.answer ? "a" : "q"}`} progress={progress}
-      onClose={() => setInShell(false)} closeLabel="Close (your answers are kept)"
-      footer={<p className="text-center text-sm text-muted-foreground">Not a diagnosis. If you feel very unwell, seek urgent care.</p>}>
+      onClose={() => setShellClosed(true)} closeLabel="Close (your answers are kept)" footer={footer}>
       <div className="space-y-4">{undoBanner}{stage}</div>
     </ImmersiveShell>;
   }
@@ -191,7 +214,7 @@ export function SymptomChecker({ fromReports = false, reportId, hasReports = tru
 
     {undoBanner}
     {state.phase !== "done" && stage}
-    {inShell === false && immersive && state.phase !== "done" && <Button variant="outline" onClick={() => setInShell(true)} className="print:hidden">Back to full screen</Button>}
+    {shellClosed && state.phase !== "intro" && state.phase !== "done" && <Button variant="outline" onClick={() => setShellClosed(false)} className="print:hidden">Back to full screen</Button>}
 
     {state.phase === "done" && state.done && <Result step={state.done} answers={answers} complaint={state.complaint} onBack={back} about={about} hasReports={hasReports || !!state.focusReportId} />}
     <p className="border-t border-border pt-4 text-sm text-muted-foreground">This check suggests likely causes to discuss with a doctor. It is not a diagnosis and does not replace an examination. If you feel very unwell, seek urgent care.</p>
@@ -215,19 +238,23 @@ function Intro({ fromReports, hasReports, onStart }: { fromReports: boolean; has
   </div>;
 }
 
-function EmergencyScreen({ onDone, onBack, loading }: { onDone: (signs: EmergencySign[], extra: string) => void; onBack?: (() => void) | undefined; loading: boolean }) {
+function EmergencyScreen({ onDone, onBack, loading, wizard = false }: { onDone: (signs: EmergencySign[], extra: string) => void; onBack?: (() => void) | undefined; loading: boolean; wizard?: boolean }) {
   const [picked, setPicked] = useState<EmergencySign[]>([]);
   const [extra, setExtra] = useState("");
   const toggle = (id: EmergencySign) => setPicked(p => p.includes(id) ? p.filter(x => x !== id) : [...p, id]);
-  return <Card className="space-y-4">
-    <div><p className="text-lg font-semibold">Warning signs</p><p className="text-muted-foreground">Do you have any of these right now, or did they start in the last few days?</p></div>
-    <fieldset className="grid gap-2 sm:grid-cols-2"><legend className="sr-only">Warning signs</legend>
-      {EMERGENCY_SIGNS.map(s => <label key={s.id} className={`flex cursor-pointer items-start gap-3 rounded-lg border p-3 ${picked.includes(s.id) ? "border-status-red-fg/40 bg-status-red-bg" : "border-border"}`}>
+  const Wrap = wizard ? "div" : Card;
+  const box = wizard ? "rounded-2xl px-4 py-3 text-base" : "rounded-lg p-3";
+  const idle = wizard ? "border-white/15 bg-white/[0.04] hover:border-white/35" : "border-border";
+  return <Wrap className={wizard ? "space-y-6" : "space-y-4"}>
+    {wizard ? <div className="space-y-2"><h2 className="text-3xl font-semibold leading-tight tracking-tight sm:text-4xl">Any of these warning signs?</h2><p className="text-lg text-muted-foreground">Right now, or started in the last few days.</p></div>
+      : <div><p className="text-lg font-semibold">Warning signs</p><p className="text-muted-foreground">Do you have any of these right now, or did they start in the last few days?</p></div>}
+    <fieldset className={`grid sm:grid-cols-2 ${wizard ? "gap-3" : "gap-2"}`}><legend className="sr-only">Warning signs</legend>
+      {EMERGENCY_SIGNS.map(s => <label key={s.id} className={`flex cursor-pointer items-start gap-3 border transition-colors ${box} ${picked.includes(s.id) ? "border-status-red-fg/40 bg-status-red-bg" : idle}`}>
         <input type="checkbox" className="mt-1 size-4" checked={picked.includes(s.id)} onChange={() => toggle(s.id)} /><span>{s.label}</span>
       </label>)}
     </fieldset>
     <label className="block space-y-1"><span className="font-medium">Anything else bothering you? <span className="font-normal text-muted-foreground">(optional)</span></span>
-      <Textarea value={extra} maxLength={MAX_COMPLAINT} rows={2} placeholder="e.g. Tired all the time, hair fall for 3 months" onChange={e => setExtra(e.target.value)} /></label>
+      <Textarea value={extra} maxLength={MAX_COMPLAINT} rows={2} placeholder="e.g. Tired all the time, hair fall for 3 months" onChange={e => setExtra(e.target.value)} className={wizard ? "rounded-xl border-white/15 bg-white/[0.04] text-base" : ""} /></label>
     <div className={`flex flex-col-reverse gap-2 sm:flex-row ${onBack ? "sm:justify-between" : "sm:justify-end"}`}>
       {onBack && <Button variant="ghost" onClick={onBack}><ArrowLeft aria-hidden />Back</Button>}
       {picked.length ? <Button variant="destructive" onClick={() => onDone(picked, extra)}>Continue</Button>
@@ -237,7 +264,7 @@ function EmergencyScreen({ onDone, onBack, loading }: { onDone: (signs: Emergenc
           <Button onClick={() => onDone([], extra)} disabled={loading || !extra.trim()}>{loading && extra.trim() && <Loader2 className="animate-spin" aria-hidden />}Continue</Button>
         </div>}
     </div>
-  </Card>;
+  </Wrap>;
 }
 
 function Urgent({ signs, onBack }: { signs: EmergencySign[]; onBack: () => void }) {
@@ -307,12 +334,55 @@ function QuestionCard({ step, number, onAnswer, onBack, disabled }: { step: Ques
   </Card>;
 }
 
-function Thinking({ causes }: { causes: DoneStep["working_causes"] }) {
+/** One question per screen, styled like the About-you wizard. */
+function WizardQuestion({ step, number, onAnswer, disabled }: { step: QuestionStep; number: number; onAnswer: (answer: string, note: string) => void; disabled: boolean }) {
+  const [note, setNote] = useState("");
+  const [more, setMore] = useState(false);
+  const [picked, setPicked] = useState<string | null>(null);
+  // A short pause shows the tick before the next question rises, as in About you.
+  const choose = (o: string) => { if (disabled || picked) return; setPicked(o); setTimeout(() => onAnswer(o, note), 180); };
+  return <div>
+    <div className="mb-8 space-y-3">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2"><p className="text-sm font-medium text-muted-foreground">Question {number}</p>
+        {step.agenda_index != null && step.agenda_total > 0 && <p className="text-sm text-muted-foreground">Result {step.agenda_index + 1} of {step.agenda_total} from your reports</p>}
+        {step.about && <AboutChip item={step.about} />}</div>
+      <h2 className="text-3xl font-semibold leading-tight tracking-tight sm:text-4xl">{step.text}</h2>
+      {step.why_asking && <p className="text-lg text-muted-foreground">{step.why_asking}</p>}
+    </div>
+    <div role="group" aria-label="Your answer" className="grid gap-3 sm:grid-cols-2">
+      {step.options.map(o => { const on = picked === o; return <button key={o} type="button" disabled={disabled && !on} onClick={() => choose(o)}
+        className={`flex items-center justify-between rounded-2xl border px-5 py-4 text-left text-lg font-medium transition-all hover:-translate-y-0.5 focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-50 ${on ? "border-primary bg-primary/15 text-foreground shadow-[0_0_30px_-8px] shadow-primary/60" : "border-white/15 bg-white/[0.04] hover:border-white/35"}`}>
+        {o}{on && <Check className="size-5 text-primary" aria-hidden />}
+      </button>; })}
+    </div>
+    <div className="mt-6 space-y-3">
+      {more ? <>
+        <label htmlFor="own-answer" className="font-medium">Your answer in your own words</label>
+        <Textarea id="own-answer" value={note} maxLength={MAX_ANSWER} rows={3} placeholder="e.g. Only when I climb two floors, started in June" onChange={e => setNote(e.target.value)} className="rounded-xl border-white/15 bg-white/[0.04] text-base" />
+        <div className="flex flex-wrap items-center gap-3">
+          <Button size="lg" className="h-12 rounded-full px-8 text-base" disabled={disabled || !note.trim()} onClick={() => onAnswer(note, "")}>Send my answer<ArrowRight aria-hidden /></Button>
+          <span className="text-sm text-muted-foreground">or pick an option above to add this as a detail</span>
+        </div>
+      </> : <button type="button" className="font-medium text-primary underline-offset-4 hover:underline" onClick={() => setMore(true)}>Answer in my own words</button>}
+    </div>
+  </div>;
+}
+
+function WizardWait({ title, hint }: { title: string; hint?: string }) {
+  return <div role="status" className="space-y-4 text-center">
+    <div className="mx-auto flex size-16 items-center justify-center rounded-full bg-primary/15 shadow-[0_0_50px_-10px] shadow-primary"><Loader2 className="size-8 animate-spin text-primary" aria-hidden /></div>
+    <p className="text-2xl font-semibold tracking-tight">{title}</p>
+    {hint && <p className="text-lg text-muted-foreground">{hint}</p>}
+  </div>;
+}
+
+function Thinking({ causes, dark = false }: { causes: DoneStep["working_causes"]; dark?: boolean }) {
   const body = causes.length ? <ol className="space-y-2">{causes.map((c, i) => {
     const Icon = c.change === "up" ? ArrowUp : c.change === "down" ? ArrowDown : c.change === "new" ? Sparkles : Minus;
     const change = c.change === "up" ? "more likely after your last answer" : c.change === "down" ? "less likely after your last answer" : c.change === "new" ? "newly considered" : "unchanged";
     return <li key={c.title} className="flex items-start gap-2"><span className="w-5 shrink-0 text-muted-foreground">{i + 1}.</span><div className="min-w-0 flex-1"><p className="font-medium">{c.title}</p><p className="text-xs text-muted-foreground">{STRENGTH_LABEL[c.strength]}</p></div><Icon className={`mt-1 size-4 shrink-0 ${c.change === "up" ? "text-status-red-fg" : "text-muted-foreground"}`} aria-label={change} /></li>;
   })}</ol> : <p className="text-sm text-muted-foreground">This fills in as you answer.</p>;
+  if (dark) return <aside aria-label="What we're thinking"><details className="rounded-2xl border border-white/15 bg-white/[0.04] p-4"><summary className="cursor-pointer font-medium text-muted-foreground">What we're thinking ({causes.length})</summary><div className="mt-3">{body}</div></details></aside>;
   return <aside aria-label="What we're thinking" className="lg:sticky lg:top-6 lg:self-start">
     <details className="rounded-xl border border-border bg-card p-4 shadow-card lg:hidden"><summary className="cursor-pointer font-semibold">What we're thinking ({causes.length})</summary><div className="mt-3">{body}</div></details>
     <div className="hidden rounded-xl border border-border bg-card p-4 shadow-card lg:block"><p className="mb-3 font-semibold">What we're thinking</p>{body}</div>
