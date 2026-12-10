@@ -1,4 +1,4 @@
-import { distanceKm, GENERAL_TERM, osmCategory, type Doctor, type FindDoctorsResult } from "@/lib/doctors";
+import { classify, distanceKm, GENERAL_TERM, type Doctor, type FindDoctorsResult } from "@/lib/doctors";
 
 /**
  * Doctor search. GOOGLE_MAPS_API_KEY (paid, has ratings) is used when set, otherwise GEOAPIFY_API_KEY
@@ -98,17 +98,32 @@ function geoType(categories: string[] = [], raw?: string): string | null {
 }
 const web = (u?: string) => u ? (/^https?:\/\//i.test(u) ? u : /^[\w.-]+\.[a-z]{2,}(\/|$)/i.test(u) ? `https://${u}` : null) : null;
 
-export function geoToDoctor(f: GeoFeature, from: { lat: number; lng: number }): Doctor | null {
-  const p = f.properties;
-  if (!p?.place_id || !p.name?.trim() || p.lat == null || p.lon == null) return null;
-  const phone = p.contact?.phone ?? p.datasource?.raw?.phone ?? p.datasource?.raw?.["contact:phone"] ?? null;
+/** OpenStreetMap values come in any shape (numbers, lists); turn them into trimmed text or null. */
+const text = (v: unknown): string | null => {
+  const t = typeof v === "string" ? v : typeof v === "number" ? String(v) : Array.isArray(v) ? v.filter(x => typeof x === "string" || typeof x === "number").join(";") : "";
+  return t.trim() || null;
+};
+const num = (v: unknown): number | null => typeof v === "number" && Number.isFinite(v) ? v : null;
+
+/** term: the doctor being searched for; places clearly meant for something else come back null. */
+export function geoToDoctor(f: GeoFeature, from: { lat: number; lng: number }, term: string = GENERAL_TERM): Doctor | null {
+  const p = f?.properties;
+  const id = text(p?.place_id), name = text(p?.name), lat = num(p?.lat), lon = num(p?.lon);
+  if (!p || !id || !name || lat == null || lon == null) return null;
+  const raw = (p.datasource?.raw ?? {}) as Record<string, unknown>;
+  const phone = text(p.contact?.phone) ?? text(raw["phone"]) ?? text(raw["contact:phone"]);
+  const categories = Array.isArray(p.categories) ? p.categories.filter((c): c is string => typeof c === "string") : [];
+  const speciality = text(raw["healthcare:speciality"]);
+  const match = classify(term, { name, speciality, categories });
+  if (match === "other") return null;
   return {
-    id: p.place_id, name: p.name.trim(), address: p.formatted ?? p.address_line2 ?? null,
-    type: geoType(p.categories, p.datasource?.raw?.["healthcare:speciality"]),
-    rating: null, reviews: 0, distance_km: distanceKm(from, { lat: p.lat, lng: p.lon }), open_now: null,
-    phone: phone ? phone.split(";")[0]!.trim() : null,
-    maps_url: `https://www.openstreetmap.org/?mlat=${p.lat}&mlon=${p.lon}#map=18/${p.lat}/${p.lon}`,
-    website: web(p.website ?? p.datasource?.raw?.website),
+    match,
+    id, name, address: text(p.formatted) ?? text(p.address_line2),
+    type: geoType(categories, speciality ?? undefined),
+    rating: null, reviews: 0, distance_km: distanceKm(from, { lat, lng: lon }), open_now: null,
+    phone: phone ? phone.split(/[;,]/)[0]!.trim() : null,
+    maps_url: `https://www.openstreetmap.org/?mlat=${lat}&mlon=${lon}#map=18/${lat}/${lon}`,
+    website: web(text(p.website) ?? text(raw["website"]) ?? undefined),
   };
 }
 
@@ -143,23 +158,21 @@ async function searchGeoapify(q: Query, fetcher: typeof fetch): Promise<FindDoct
   const from = q.lat != null && q.lng != null ? { lat: q.lat, lng: q.lng } : await geocode(q.place ?? "", key, fetcher);
   if (!from) return { ok: false, error: "We couldn't find that place. Check the pin code or try your area and city." };
 
-  const list = async (categories: string) => {
-    const params = new URLSearchParams({
-      categories, filter: `circle:${from.lng},${from.lat},${q.radius_km * 1000}`, bias: `proximity:${from.lng},${from.lat}`, limit: "60", apiKey: key,
-    });
-    const r = await getJson(fetcher, `${GEOAPIFY}/v2/places?${params}`);
-    if (!r.ok) return r;
-    const doctors = ((r.json as { features?: GeoFeature[] }).features ?? []).map(f => geoToDoctor(f, from)).filter((d): d is Doctor => !!d);
-    return { ok: true as const, doctors };
-  };
-
-  const general = q.specialty === GENERAL_TERM;
-  const slug = osmCategory(q.specialty);
-  // The specialist's clinics plus hospitals; if that category doesn't exist or finds no one, show all clinics and hospitals.
-  let r = await list(general ? "healthcare.clinic_or_praxis,healthcare.hospital" : `healthcare.clinic_or_praxis.${slug},healthcare.hospital`);
-  let broadened = false;
-  if (!general && (!r.ok ? r.status === 400 : r.doctors.length === 0)) { r = await list("healthcare.clinic_or_praxis,healthcare.hospital"); broadened = true; }
+  // One search for every clinic and hospital nearby; each place is then sorted for the chosen doctor in code,
+  // because the free map data rarely tags a clinic's speciality.
+  const params = new URLSearchParams({
+    categories: "healthcare.clinic_or_praxis,healthcare.hospital", filter: `circle:${from.lng},${from.lat},${q.radius_km * 1000}`,
+    bias: `proximity:${from.lng},${from.lat}`, limit: "150", apiKey: key,
+  });
+  const r = await getJson(fetcher, `${GEOAPIFY}/v2/places?${params}`);
   if (!r.ok) return { ok: false, error: r.status === 429 ? "Too many searches right now. Please try again in a minute." : r.status === 401 || r.status === 403 ? "Doctor search isn't set up correctly." : "The doctor search didn't work. Please try again later." };
-  remember(cacheKey, r.doctors, broadened);
-  return { ok: true, source: "geoapify", doctors: r.doctors, ...(broadened ? { broadened: true } : {}) };
+  const places = ((r.json as { features?: GeoFeature[] }).features ?? []).map(f => geoToDoctor(f, from, q.specialty)).filter((d): d is Doctor => !!d);
+  const general = q.specialty === GENERAL_TERM;
+  const specialists = places.filter(d => d.match === "specialist");
+  const hospitals = places.filter(d => d.match === "hospital");
+  // A specialist search shows places listed for that doctor plus hospitals; general clinics only if there's nothing else.
+  const doctors = general ? places : specialists.length || hospitals.length ? [...specialists, ...hospitals] : places;
+  const broadened = !general && specialists.length === 0;
+  remember(cacheKey, doctors, broadened);
+  return { ok: true, source: "geoapify", doctors, ...(broadened ? { broadened: true } : {}) };
 }

@@ -8,5 +8,12 @@ export const findDoctors = createServerFn({ method: "POST" })
   .inputValidator((d) => findDoctorsSchema.parse(d))
   .handler(async ({ data }): Promise<FindDoctorsResult> => {
     const { searchDoctors } = await import("@/lib/doctors.server");
-    return searchDoctors(data);
+    try {
+      return await searchDoctors(data);
+    } catch (e) {
+      // Say why in the server log (keys removed), and give the browser a plain message instead of a crash.
+      const scrub = (t: string) => ["GEOAPIFY_API_KEY", "GOOGLE_MAPS_API_KEY"].reduce((x, k) => { const v = process.env[k]?.trim(); return v ? x.split(v).join("[key]") : x; }, t);
+      console.error("[doctors] search crashed", scrub(e instanceof Error ? `${e.name}: ${e.message}\n${e.stack ?? ""}` : String(e)).slice(0, 1500));
+      return { ok: false, error: "The doctor search didn't work. Please try again later." };
+    }
   });

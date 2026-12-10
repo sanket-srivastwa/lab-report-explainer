@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
-import { Clock, ExternalLink, Loader2, LocateFixed, MapPin, Phone, Search, Star } from "lucide-react";
+import { Check, Clock, ExternalLink, Loader2, LocateFixed, MapPin, Phone, Search, Star } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ImmersiveShell } from "@/components/immersive-shell";
@@ -92,7 +92,7 @@ export function DoctorFinder({ specialties, onClose }: { specialties: string[]; 
       {(byCoords || hasDistance) && <div role="radiogroup" aria-label="Distance" className="flex gap-2">{RADIUS_KM.map(r => <button key={r} type="button" role="radio" aria-checked={radius === r} className={chip(radius === r)} onClick={() => setRadius(r)}>{r} km</button>)}</div>}
     </div>
 
-    {!loading && !error && broadened && <p className="rounded-xl border border-white/12 bg-white/[0.04] p-3 text-sm text-muted-foreground">No {specialty.toLowerCase()} is listed nearby, so these are all the clinics and hospitals in the area. Call ahead to ask who's available.</p>}
+    {!loading && !error && broadened && <p className="rounded-xl border border-white/12 bg-white/[0.04] p-3 text-sm text-muted-foreground">No clinic nearby is listed for a {specialty.toLowerCase()}. These hospitals may have one; call ahead to check. Try a wider distance to find a specialist clinic.</p>}
     {loading ? <p role="status" className="flex items-center gap-2 py-10 text-muted-foreground"><Loader2 className="size-5 animate-spin text-primary" aria-hidden />Finding doctors near you…</p>
       : error ? <p role="alert" className="py-6 text-destructive">{error}</p>
       : doctors && shown.length === 0 ? <p className="py-6 text-muted-foreground">{doctors.length ? "No one matches these filters. Try turning one off." : "We didn't find any. Try a wider distance or a general physician."}</p>
@@ -101,6 +101,8 @@ export function DoctorFinder({ specialties, onClose }: { specialties: string[]; 
           <div className="min-w-0 space-y-1">
             <p className="text-lg font-semibold">{d.name}</p>
             {d.type && <p className="text-sm text-primary">{d.type}</p>}
+            {d.match === "specialist" && specialty !== "General physician" && <p className="inline-flex items-center gap-1 rounded-full bg-primary/15 px-2.5 py-0.5 text-xs font-medium text-primary"><Check className="size-3.5" aria-hidden />Listed for {specialty.toLowerCase()}s</p>}
+            {d.match === "hospital" && specialty !== "General physician" && <p className="text-xs text-muted-foreground">Hospital: call to check for a {specialty.toLowerCase()}</p>}
             {d.address && <p className="text-sm text-muted-foreground">{d.address}</p>}
           </div>
           <div className="shrink-0 text-right">
@@ -118,7 +120,7 @@ export function DoctorFinder({ specialties, onClose }: { specialties: string[]; 
   </div>;
 
   return <ImmersiveShell title="Find a doctor" stepKey={where ? "results" : "where"} onClose={onClose} closeLabel="Close doctor search"
-    footer={<p className="text-center text-xs text-muted-foreground">{source === "geoapify" ? <>Listings from <a className="underline" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap contributors</a>, powered by <a className="underline" href="https://www.geoapify.com/" target="_blank" rel="noopener noreferrer">Geoapify</a>. They may be incomplete.</> : "Listings, ratings and reviews come from Google Maps."} We don't check doctors' qualifications or recommend anyone; confirm details with the clinic.</p>}>
+    footer={<p className="text-center text-xs text-muted-foreground">{source === "geoapify" ? <>Listings from <a className="underline" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap contributors</a>, powered by <a className="underline" href="https://www.geoapify.com/" target="_blank" rel="noopener noreferrer">Geoapify</a>. They may be incomplete.</> : source === "google" ? "Listings, ratings and reviews come from Google Maps." : ""} We don't check doctors' qualifications or recommend anyone; confirm details with the clinic.</p>}>
     {where ? results : locationStep}
   </ImmersiveShell>;
 }
