@@ -2,7 +2,7 @@
 import { describe, expect, it, vi } from "vitest";
 const { gen, pdfOk } = vi.hoisted(() => ({ gen: vi.fn(), pdfOk: vi.fn() }));
 vi.mock("@/lib/ai.server", () => ({ generateJson: gen, aiSupportsPdf: pdfOk }));
-import { checkSelection, docxLines, kindOf, pdfSafe, toPdf, unzipEntry } from "@/lib/file-convert";
+import { checkSelection, docxLines, groupIntoReports, kindOf, pdfSafe, toPdf, unzipEntry } from "@/lib/file-convert";
 import { guessType } from "@/lib/detect-record";
 import { detectRecordType } from "@/lib/detect-record.server";
 import { readPdfPages } from "@/lib/report-pipeline.server";
@@ -38,8 +38,16 @@ describe("file selection", () => {
     expect(kindOf({ name: "a.jpg", type: "image/jpeg" })).toBe("image");
     expect(kindOf({ name: "a.txt", type: "text/plain" })).toBeNull();
     expect(checkSelection([{ name: "a.doc", type: "application/msword", size: 1 }])).toMatch(/\.docx or PDF/);
-    expect(checkSelection([{ name: "a.pdf", type: "", size: 1 }, { name: "b.jpg", type: "image/jpeg", size: 1 }])).toMatch(/only one PDF or Word/);
-    expect(checkSelection([{ name: "a.jpg", type: "image/jpeg", size: 1 }, { name: "b.jpg", type: "image/jpeg", size: 1 }])).toBeNull();
+    // Any mix is fine now.
+    expect(checkSelection([{ name: "a.pdf", type: "", size: 1 }, { name: "b.docx", type: "", size: 1 }, { name: "c.jpg", type: "image/jpeg", size: 1 }])).toBeNull();
+    expect(checkSelection(Array.from({ length: 21 }, (_, i) => ({ name: `${i}.pdf`, type: "", size: 1 })))).toMatch(/up to 20 files/);
+  });
+  it("makes each PDF and Word file its own report, and joins photos unless asked not to", () => {
+    const f = (name: string) => ({ name, type: "" });
+    const picked = [f("a.pdf"), f("p1.jpg"), f("b.docx"), f("p2.png")];
+    expect(groupIntoReports(picked, false).map(g => g.map(x => x.name))).toEqual([["a.pdf"], ["b.docx"], ["p1.jpg", "p2.png"]]);
+    expect(groupIntoReports(picked, true).map(g => g.map(x => x.name))).toEqual([["a.pdf"], ["b.docx"], ["p1.jpg"], ["p2.png"]]);
+    expect(groupIntoReports(Array.from({ length: 12 }, (_, i) => f(`${i}.jpg`)), false).map(g => g.length)).toEqual([10, 2]);
   });
   it("keeps what standard PDF fonts can show", () => {
     expect(pdfSafe("Hb ≥ 12 µg — ok ✓")).toBe("Hb >= 12 µg — ok ?");

@@ -3,14 +3,14 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { processReport } from "@/lib/process-report.functions";
 import { processRecord } from "@/lib/process-record.functions";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { ImmersiveShell } from "@/components/immersive-shell";
-import { ArrowLeft, CheckCircle2, FileSearch, FileUp, Loader2, Lock, Stethoscope } from "lucide-react";
+import { ArrowLeft, CheckCircle2, FileSearch, FileText, FileUp, Image as ImageIcon, Loader2, Lock, Stethoscope, X } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { sha256Hex } from "@/lib/upload-rules";
 import { Input } from "@/components/ui/input";
-import { ACCEPT, checkSelection, ConvertError, toPdf, type PickedKind } from "@/lib/file-convert";
+import { ACCEPT, checkSelection, ConvertError, groupIntoReports, kindOf, MAX_REPORTS, toPdf } from "@/lib/file-convert";
 import { detectRecord, setRecordType } from "@/lib/detect-record.functions";
 import { TYPE_NAME, type Detection } from "@/lib/detect-record";
 import { normalizeRecordType, RECORD_TYPES, type RecordType } from "@/lib/records";
@@ -29,12 +29,7 @@ export const Route = createFileRoute("/_authenticated/upload")({
   component: UploadPage,
 });
 
-type Phase = "idle" | "preparing" | "ready" | "uploading" | "detecting" | "confirm";
-const PHASE_TEXT: Partial<Record<Phase, string>> = {
-  preparing: "Preparing your file…",
-  uploading: "Uploading…",
-  detecting: "Working out what kind of report this is…",
-};
+type Phase = "idle" | "preparing" | "ready" | "uploading" | "confirm";
 const TYPE_HINT: Record<RecordType, string> = {
   lab_report: "Blood, urine or other test results with values",
   prescription: "Medicines a doctor prescribed",
@@ -42,109 +37,172 @@ const TYPE_HINT: Record<RecordType, string> = {
   other: "Endoscopy, biopsy, discharge summary, doctor's note",
 };
 
+/** One report to upload: a PDF, a Word file, or photos joined together. */
+type Item = {
+  key: string; files: File[]; label: string;
+  prepared: { bytes: Uint8Array; pages: number } | null; error: string | null;
+  duplicate: { id: string; label: string; isLab: boolean } | null; readAgain: boolean;
+  title: string; date: string;
+};
+type Done = { id: string; isLab: boolean; readAs: string; label: string };
+type Pending = { id: string; path: string; label: string; detection: Detection | null };
+
+const fileKey = (f: File) => `${f.name}:${f.size}:${f.lastModified}`;
+const groupKey = (files: File[]) => files.map(fileKey).join("|");
+const labelFor = (files: File[]) => files.length === 1 ? files[0]!.name : `${files.length} photos`;
+
 function UploadPage() {
   const { user } = Route.useRouteContext();
   const queryClient = useQueryClient();
   const [phase, setPhase] = useState<Phase>("idle");
-  const [picked, setPicked] = useState<{ names: string[]; pages: number; kind: PickedKind; bytes: Uint8Array } | null>(null);
+  const [files, setFiles] = useState<File[]>([]);
+  const [separatePhotos, setSeparatePhotos] = useState(false);
+  const [items, setItems] = useState<Item[]>([]);
   const [error, setError] = useState<string | null>(null);
-  const [hash, setHash] = useState<string | null>(null);
-  const [duplicate, setDuplicate] = useState<{ id: string; label: string; isLab: boolean } | null>(null);
+  const [status, setStatus] = useState<string | null>(null);
   const [dragging, setDragging] = useState(false);
-  const [title, setTitle] = useState("");
-  const [reportDate, setReportDate] = useState("");
-  const [pending, setPending] = useState<{ id: string; path: string; detection: Detection | null } | null>(null);
-  const [uploaded, setUploaded] = useState<{ id: string; isLab: boolean; readAs: string } | null>(null);
+  const [pending, setPending] = useState<Pending[]>([]);
+  const [done, setDone] = useState<Done[] | null>(null);
+  const prepared = useRef(new Map<string, Pick<Item, "prepared" | "error" | "duplicate">>());
+  const chain = useRef<Promise<unknown>>(Promise.resolve());
+  const doneSoFar = useRef<Done[]>([]);
   const process = useServerFn(processReport);
   const readRecord = useServerFn(processRecord);
   const detect = useServerFn(detectRecord);
   const saveType = useServerFn(setRecordType);
-  const busy = phase === "preparing" || phase === "uploading" || phase === "detecting";
+  const busy = phase === "preparing" || phase === "uploading";
+  const photoCount = files.filter(f => kindOf(f) === "image").length;
 
-  function reset() { setPhase("idle"); setPicked(null); setError(null); setHash(null); setDuplicate(null); setPending(null); setUploaded(null); setTitle(""); setReportDate(""); }
+  function reset() { setPhase("idle"); setFiles([]); setItems([]); setError(null); setStatus(null); setPending([]); setDone(null); setSeparatePhotos(false); doneSoFar.current = []; }
 
-  async function pick(list: FileList | File[] | null | undefined) {
-    const files = Array.from(list ?? []);
-    setError(null); setDuplicate(null); setHash(null); setPicked(null);
-    if (!files.length) { setPhase("idle"); return; }
-    const problem = checkSelection(files);
-    if (problem) { setError(problem); setPhase("idle"); return; }
+  /** Converts each report to a PDF (once; results are cached) and checks for repeat uploads. */
+  async function prepare(all: File[], separate: boolean) {
+    setError(null);
+    const groups = groupIntoReports(all, separate);
+    if (groups.length > MAX_REPORTS) { setError(`Please upload up to ${MAX_REPORTS} reports at a time.`); return; }
     setPhase("preparing");
-    try {
-      const { bytes, pages, kind } = await toPdf(files);
-      const digest = await sha256Hex(bytes.slice().buffer);
-      setHash(digest);
-      const { data: match } = await supabase.from("reports").select("id, title, lab_name, report_date, record_type")
-        .eq("status", "done").eq("summary->>file_hash", digest)
-        .order("created_at", { ascending: false }).limit(1).maybeSingle();
-      if (match) setDuplicate({ id: match.id, isLab: normalizeRecordType(match.record_type) === "lab_report", label: match.title || match.lab_name || (match.report_date ? new Date(match.report_date).toLocaleDateString(undefined, { dateStyle: "medium" }) : "an earlier report") });
-      setPicked({ names: files.map(f => f.name), pages, kind, bytes });
-      setPhase("ready");
-    } catch (e) {
-      setError(e instanceof ConvertError ? e.message : "This file couldn't be prepared. Please try another one.");
-      setPhase("idle");
+    const old = new Map(items.map(i => [i.key, i]));
+    const next: Item[] = [];
+    for (const g of groups) {
+      const key = groupKey(g);
+      let p = prepared.current.get(key);
+      if (!p) {
+        setStatus(`Preparing ${labelFor(g)}…`);
+        try {
+          const { bytes, pages } = await toPdf(g);
+          const digest = await sha256Hex(bytes.slice().buffer);
+          const { data: match } = await supabase.from("reports").select("id, title, lab_name, report_date, record_type")
+            .eq("status", "done").eq("summary->>file_hash", digest).order("created_at", { ascending: false }).limit(1).maybeSingle();
+          p = {
+            prepared: { bytes, pages }, error: null,
+            duplicate: match ? { id: match.id, isLab: normalizeRecordType(match.record_type) === "lab_report", label: match.title || match.lab_name || (match.report_date ? new Date(match.report_date).toLocaleDateString(undefined, { dateStyle: "medium" }) : "an earlier report") } : null,
+          };
+        } catch (e) {
+          p = { prepared: null, error: e instanceof ConvertError ? e.message : "This file couldn't be prepared.", duplicate: null };
+        }
+        prepared.current.set(key, p);
+      }
+      const keep = old.get(key);
+      next.push({ key, files: g, label: labelFor(g), ...p, readAgain: keep?.readAgain ?? false, title: keep?.title ?? "", date: keep?.date ?? "" });
     }
+    setItems(next);
+    setStatus(null);
+    setPhase(next.length ? "ready" : "idle");
   }
 
-  /** Starts reading in the background with the right pipeline, then shows what to do next. */
-  function start(id: string, path: string, type: RecordType, description: string | null) {
-    if (type === "lab_report") {
-      const refresh = () => { for (const key of [["reports"], ["records"], ["report", id], ["results", id], ["report-display-history"], ["trend-points"]]) void queryClient.invalidateQueries({ queryKey: key }); };
-      process({ data: { report_id: id, file_path: path } }).catch(() => undefined).finally(refresh);
-    } else {
-      const refresh = () => { for (const key of [["reports"], ["records"], ["record", id], ["health-records"]]) void queryClient.invalidateQueries({ queryKey: key }); };
-      readRecord({ data: { report_id: id } }).catch(() => undefined).finally(refresh);
-    }
+  function add(list: FileList | File[] | null | undefined) {
+    const incoming = Array.from(list ?? []);
+    if (!incoming.length) return;
+    const problem = checkSelection(incoming);
+    if (problem) { setError(problem); return; }
+    const seen = new Set(files.map(fileKey));
+    const all = [...files, ...incoming.filter(f => !seen.has(fileKey(f)))];
+    const tooMany = checkSelection(all);
+    if (tooMany) { setError(tooMany); return; }
+    setFiles(all);
+    void prepare(all, separatePhotos);
+  }
+  function removeItem(item: Item) {
+    const drop = new Set(item.files.map(fileKey));
+    const all = files.filter(f => !drop.has(fileKey(f)));
+    setFiles(all);
+    if (!all.length) { setItems([]); setPhase("idle"); return; }
+    void prepare(all, separatePhotos);
+  }
+  const edit = (key: string, patch: Partial<Item>) => setItems(list => list.map(i => i.key === key ? { ...i, ...patch } : i));
+
+  /** Reads reports one after another in the background, so several uploads don't flood the AI keys. */
+  function start(id: string, path: string, type: RecordType, description: string | null, label: string) {
+    const refresh = type === "lab_report"
+      ? () => { for (const key of [["reports"], ["records"], ["report", id], ["results", id], ["report-display-history"], ["trend-points"]]) void queryClient.invalidateQueries({ queryKey: key }); }
+      : () => { for (const key of [["reports"], ["records"], ["record", id], ["health-records"]]) void queryClient.invalidateQueries({ queryKey: key }); };
+    chain.current = chain.current.then(() => (type === "lab_report" ? process({ data: { report_id: id, file_path: path } }) : readRecord({ data: { report_id: id } })).catch(() => undefined).finally(refresh));
+    doneSoFar.current.push({ id, isLab: type === "lab_report", label, readAs: description ? `${TYPE_NAME[type]}: ${description}` : TYPE_NAME[type] });
+  }
+  function finish() {
     void queryClient.invalidateQueries({ queryKey: ["reports"] });
     void queryClient.invalidateQueries({ queryKey: ["records"] });
-    setPending(null);
-    setPhase("idle");
-    setUploaded({ id, isLab: type === "lab_report", readAs: description ? `${TYPE_NAME[type]}: ${description}` : TYPE_NAME[type] });
+    setPhase("idle"); setStatus(null);
+    setDone([...doneSoFar.current]);
   }
 
+  const toUpload = items.filter(i => i.prepared && (!i.duplicate || i.readAgain));
+
   async function handleUpload() {
-    if (!picked || busy) return;
+    if (busy || !toUpload.length) return;
     setError(null);
     setPhase("uploading");
-    try {
-      const path = `${user.id}/${crypto.randomUUID()}.pdf`;
-      const { error: upErr } = await supabase.storage.from("reports").upload(path, new Blob([picked.bytes.slice()], { type: "application/pdf" }), { contentType: "application/pdf" });
-      if (upErr) throw new Error("The file could not be uploaded. Please try again.");
-      const { data: report, error: insErr } = await supabase.from("reports")
-        .insert({ user_id: user.id, file_path: path, status: "uploaded", record_type: "lab_report", title: title.trim() || null, report_date: reportDate || null }).select("id").single();
-      if (insErr || !report) throw new Error("The report could not be saved. Please try again.");
-
-      setPhase("detecting");
-      const r = await detect({ data: { report_id: report.id } }).catch(() => null);
-      if (r?.ok && r.confident) { start(report.id, path, r.detection.type, r.detection.description); return; }
-      // Not sure: ask, with the best guess picked.
-      setPending({ id: report.id, path, detection: r?.ok ? r.detection : null });
-      setPhase("confirm");
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Something went wrong.");
-      setPhase("ready");
+    doneSoFar.current = [];
+    const unsure: Pending[] = [];
+    const failed: string[] = [];
+    for (const [n, item] of toUpload.entries()) {
+      const of = toUpload.length > 1 ? ` (${n + 1} of ${toUpload.length})` : "";
+      try {
+        setStatus(`Uploading ${item.label}${of}…`);
+        const path = `${user.id}/${crypto.randomUUID()}.pdf`;
+        const { error: upErr } = await supabase.storage.from("reports").upload(path, new Blob([item.prepared!.bytes.slice()], { type: "application/pdf" }), { contentType: "application/pdf" });
+        if (upErr) throw new Error("upload");
+        const { data: report, error: insErr } = await supabase.from("reports")
+          .insert({ user_id: user.id, file_path: path, status: "uploaded", record_type: "lab_report", title: item.title.trim() || null, report_date: item.date || null }).select("id").single();
+        if (insErr || !report) throw new Error("save");
+        setStatus(`Working out what kind of report ${item.label} is${of}…`);
+        const r = await detect({ data: { report_id: report.id } }).catch(() => null);
+        if (r?.ok && r.confident) start(report.id, path, r.detection.type, r.detection.description, item.title.trim() || item.label);
+        else unsure.push({ id: report.id, path, label: item.title.trim() || item.label, detection: r?.ok ? r.detection : null });
+      } catch {
+        failed.push(item.label);
+      }
     }
+    if (failed.length) setError(`${failed.join(", ")} couldn't be uploaded. Please try ${failed.length === 1 ? "it" : "them"} again.`);
+    if (unsure.length) { setPending(unsure); setPhase("confirm"); setStatus(null); return; }
+    if (doneSoFar.current.length) finish(); else { setPhase("ready"); setStatus(null); }
   }
 
   async function confirmType(type: RecordType) {
-    if (!pending) return;
+    const [first, ...rest] = pending;
+    if (!first) return;
     setError(null);
-    const r = await saveType({ data: { report_id: pending.id, type } }).catch(() => null);
+    const r = await saveType({ data: { report_id: first.id, type } }).catch(() => null);
     if (!r?.ok) { setError("That couldn't be saved. Please try again."); return; }
-    start(pending.id, pending.path, type, pending.detection?.type === type ? pending.detection.description : null);
+    start(first.id, first.path, type, first.detection?.type === type ? first.detection.description : null, first.label);
+    setPending(rest);
+    if (!rest.length) finish();
   }
 
-  if (uploaded) return <NextStep id={uploaded.id} isLab={uploaded.isLab} readAs={uploaded.readAs} onAnother={reset} />;
+  if (done?.length === 1) return <NextStep id={done[0]!.id} isLab={done[0]!.isLab} readAs={done[0]!.readAs} onAnother={reset} />;
+  if (done && done.length > 1) return <BatchDone reports={done} onAnother={reset} />;
 
-  if (phase === "confirm" && pending) return (
+  const first = pending[0];
+  if (phase === "confirm" && first) return (
     <div className="mx-auto max-w-xl space-y-6">
       <div className="space-y-1">
         <h1 className="text-2xl font-semibold text-foreground">What kind of report is this?</h1>
-        <p className="text-base text-muted-foreground">{pending.detection?.description ? <>It looks like: <span className="font-medium text-foreground">{pending.detection.description}</span>. </> : null}We weren't sure, so please pick one. It decides how the report is read.</p>
+        <p className="text-base font-medium text-foreground">{first.label}{pending.length > 1 ? <span className="font-normal text-muted-foreground"> · {pending.length} to check</span> : null}</p>
+        <p className="text-base text-muted-foreground">{first.detection?.description ? <>It looks like: <span className="font-medium text-foreground">{first.detection.description}</span>. </> : null}We weren't sure, so please pick one. It decides how the report is read.</p>
       </div>
       <div role="radiogroup" aria-label="Record type" className="grid gap-3 sm:grid-cols-2">
         {RECORD_TYPES.map(t => {
-          const best = pending.detection?.type === t && (pending.detection?.confidence ?? 0) > 0;
+          const best = first.detection?.type === t && (first.detection?.confidence ?? 0) > 0;
           return <button key={t} type="button" role="radio" aria-checked={best} onClick={() => void confirmType(t)}
             className={`flex flex-col gap-1 rounded-xl border p-4 text-left transition-colors hover:border-primary focus-visible:outline-2 focus-visible:outline-primary ${best ? "border-primary bg-accent" : "border-border bg-card"}`}>
             <span className="font-semibold text-foreground">{TYPE_NAME[t]}{best && <span className="ml-2 text-sm font-normal text-primary">Our best guess</span>}</span>
@@ -156,66 +214,102 @@ function UploadPage() {
     </div>
   );
 
-  const names = picked?.names ?? [];
   return (
     <div className="mx-auto max-w-xl space-y-6">
       <Link to="/my-reports" className="inline-flex items-center gap-1 text-base text-muted-foreground hover:text-foreground">
         <ArrowLeft className="size-4" /> Back to reports
       </Link>
       <div>
-        <h1 className="text-2xl font-semibold text-foreground">Upload a report</h1>
-        <p className="text-base text-muted-foreground">Any medical report: lab tests, prescriptions, scans, endoscopy, biopsy or discharge summaries. We'll work out what it is.</p>
+        <h1 className="text-2xl font-semibold text-foreground">Upload reports</h1>
+        <p className="text-base text-muted-foreground">Any medical report: lab tests, prescriptions, scans, endoscopy, biopsy or discharge summaries. We'll work out what each one is.</p>
       </div>
 
       <label
         onDragOver={e => { e.preventDefault(); if (!busy) setDragging(true); }}
         onDragLeave={() => setDragging(false)}
-        onDrop={e => { e.preventDefault(); setDragging(false); if (!busy) void pick(e.dataTransfer.files); }}
-        className={`flex cursor-pointer flex-col items-center gap-3 rounded-2xl border-2 border-dashed p-10 text-center transition-colors ${dragging ? "border-primary bg-accent" : "border-border bg-card hover:border-primary"} ${busy ? "pointer-events-none opacity-70" : ""}`}>
-        {phase === "preparing" ? <Loader2 className="size-10 animate-spin text-primary" aria-hidden /> : picked ? <CheckCircle2 className="size-10 text-primary" aria-hidden /> : <FileUp className="size-10 text-primary" aria-hidden />}
-        <span className="text-lg font-medium text-foreground">
-          {names.length === 1 ? names[0] : names.length > 1 ? `${names.length} photos` : "Choose a file or drop it here"}
-        </span>
-        <span className="text-sm text-muted-foreground">
-          {picked ? `${picked.pages} page${picked.pages === 1 ? "" : "s"} · tap to choose a different file` : "PDF, Word (.docx) or photos (JPG, PNG). Several photos of one report are joined together."}
-        </span>
-        <input type="file" accept={ACCEPT} multiple className="sr-only" aria-label="Report file" disabled={busy}
-          onChange={e => { void pick(e.target.files); e.target.value = ""; }} />
+        onDrop={e => { e.preventDefault(); setDragging(false); if (!busy) add(e.dataTransfer.files); }}
+        className={`flex cursor-pointer flex-col items-center gap-3 rounded-2xl border-2 border-dashed text-center transition-colors ${items.length ? "p-6" : "p-10"} ${dragging ? "border-primary bg-accent" : "border-border bg-card hover:border-primary"} ${busy ? "pointer-events-none opacity-70" : ""}`}>
+        {phase === "preparing" ? <Loader2 className="size-9 animate-spin text-primary" aria-hidden /> : <FileUp className="size-9 text-primary" aria-hidden />}
+        <span className="text-lg font-medium text-foreground">{items.length ? "Add more files" : "Choose files or drop them here"}</span>
+        <span className="text-sm text-muted-foreground">PDF, Word (.docx) or photos (JPG, PNG). Pick as many as you like, up to {MAX_REPORTS} reports at a time.</span>
+        <input type="file" accept={ACCEPT} multiple className="sr-only" aria-label="Report files" disabled={busy}
+          onChange={e => { add(e.target.files); e.target.value = ""; }} />
       </label>
 
-      <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_auto]">
-        <label className="space-y-1">
-          <span className="text-base font-medium text-foreground">Report name <span className="font-normal text-muted-foreground">(optional)</span></span>
-          <Input value={title} maxLength={120} disabled={busy} placeholder="e.g. Annual check-up" onChange={e => setTitle(e.target.value)} />
-        </label>
-        <label className="space-y-1">
-          <span className="text-base font-medium text-foreground">Report date <span className="font-normal text-muted-foreground">(optional)</span></span>
-          <Input type="date" value={reportDate} disabled={busy} max={new Date().toISOString().slice(0, 10)} onChange={e => setReportDate(e.target.value)} />
-        </label>
-      </div>
-      <p className="-mt-2 text-sm text-muted-foreground">Leave these empty and we'll read the date and lab name from the report.</p>
+      {photoCount > 1 && <label className="flex items-start gap-3 rounded-xl border border-border bg-card p-3">
+        <input type="checkbox" className="mt-1 size-4 accent-[var(--primary)]" checked={separatePhotos} disabled={busy}
+          onChange={e => { setSeparatePhotos(e.target.checked); void prepare(files, e.target.checked); }} />
+        <span><span className="font-medium text-foreground">Each photo is a separate report</span><br /><span className="text-sm text-muted-foreground">Leave this off when the photos are pages of the same report; they'll be joined in the order you picked them.</span></span>
+      </label>}
+
+      {items.length > 0 && <ul aria-label="Reports to upload" className="space-y-3">
+        {items.map(item => <li key={item.key} className={`space-y-3 rounded-xl border bg-card p-4 ${item.error ? "border-destructive/40" : "border-border"}`}>
+          <div className="flex items-start justify-between gap-3">
+            <div className="flex min-w-0 items-start gap-2">
+              {item.files.length > 1 || kindOf(item.files[0]!) === "image" ? <ImageIcon className="mt-0.5 size-5 shrink-0 text-primary" aria-hidden /> : <FileText className="mt-0.5 size-5 shrink-0 text-primary" aria-hidden />}
+              <div className="min-w-0">
+                <p className="truncate font-medium text-foreground">{item.label}</p>
+                {item.prepared && <p className="text-sm text-muted-foreground">{item.prepared.pages} page{item.prepared.pages === 1 ? "" : "s"}{item.files.length > 1 ? ` · ${item.files.map(f => f.name).join(", ")}` : ""}</p>}
+              </div>
+            </div>
+            <Button variant="ghost" size="icon" className="shrink-0" aria-label={`Remove ${item.label}`} disabled={busy} onClick={() => removeItem(item)}><X aria-hidden /></Button>
+          </div>
+          {item.error ? <p role="alert" className="text-sm text-destructive">{item.error}</p>
+            : item.duplicate && !item.readAgain ? <div className="flex flex-col gap-2 rounded-lg bg-accent p-3 text-sm text-accent-foreground sm:flex-row sm:items-center sm:justify-between">
+              <span>Uploaded before ({item.duplicate.label}). It will be skipped.</span>
+              <span className="flex gap-2">
+                <Button asChild size="sm" variant="outline">{item.duplicate.isLab ? <Link to="/reports/$reportId" params={{ reportId: item.duplicate.id }}>Open it</Link> : <Link to="/records/$recordId" params={{ recordId: item.duplicate.id }}>Open it</Link>}</Button>
+                <Button size="sm" variant="ghost" onClick={() => edit(item.key, { readAgain: true })}>Read again</Button>
+              </span>
+            </div>
+            : <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto]">
+              <label className="space-y-1">
+                <span className="text-sm font-medium text-foreground">Report name <span className="font-normal text-muted-foreground">(optional)</span></span>
+                <Input value={item.title} maxLength={120} disabled={busy} placeholder="e.g. Annual check-up" onChange={e => edit(item.key, { title: e.target.value })} />
+              </label>
+              <label className="space-y-1">
+                <span className="text-sm font-medium text-foreground">Report date <span className="font-normal text-muted-foreground">(optional)</span></span>
+                <Input type="date" value={item.date} disabled={busy} max={new Date().toISOString().slice(0, 10)} onChange={e => edit(item.key, { date: e.target.value })} />
+              </label>
+            </div>}
+        </li>)}
+      </ul>}
+      {items.some(i => i.prepared) && <p className="-mt-2 text-sm text-muted-foreground">Leave name and date empty and we'll read them from the report.</p>}
 
       <p className="flex items-center gap-2 text-sm text-muted-foreground"><Lock className="size-4 shrink-0" aria-hidden />Private: only you can see your records.</p>
 
-      {busy && PHASE_TEXT[phase] && <p role="status" className="flex items-center gap-2 text-base text-muted-foreground"><Loader2 className="size-4 animate-spin" aria-hidden />{PHASE_TEXT[phase]}</p>}
-
-      {duplicate && (
-        <div role="status" className="space-y-3 rounded-2xl border border-border bg-accent p-4 text-accent-foreground">
-          <p className="font-medium">You've uploaded this file before ({duplicate.label}).</p>
-          <p className="text-base">You can open the results from that upload instead of reading it again.</p>
-          <div className="flex flex-col gap-2 sm:flex-row">
-            <Button asChild>{duplicate.isLab ? <Link to="/reports/$reportId" params={{ reportId: duplicate.id }}>Use previous results</Link> : <Link to="/records/$recordId" params={{ recordId: duplicate.id }}>Use previous results</Link>}</Button>
-            <Button variant="outline" onClick={() => setDuplicate(null)}>Read it again</Button>
-          </div>
-        </div>
-      )}
-
+      {status && <p role="status" className="flex items-center gap-2 text-base text-muted-foreground"><Loader2 className="size-4 animate-spin" aria-hidden />{status}</p>}
       {error && <p role="alert" className="rounded-md bg-destructive/10 px-3 py-2 text-base text-destructive">{error}</p>}
 
-      {picked && !duplicate && <Button size="lg" className="w-full" disabled={busy} onClick={() => void handleUpload()}>
-        {busy && phase !== "preparing" ? <><Loader2 className="size-4 animate-spin" aria-hidden />{phase === "detecting" ? "Reading…" : "Uploading…"}</> : <><FileUp aria-hidden />Upload and read</>}
+      {toUpload.length > 0 && <Button size="lg" className="w-full" disabled={busy} onClick={() => void handleUpload()}>
+        {phase === "uploading" ? <><Loader2 className="size-4 animate-spin" aria-hidden />Uploading…</> : <><FileUp aria-hidden />{toUpload.length === 1 ? "Upload and read" : `Upload and read ${toUpload.length} reports`}</>}
       </Button>}
     </div>
+  );
+}
+
+/** After several uploads: what each was read as, and where to go next. */
+function BatchDone({ reports, onAnother }: { reports: Done[]; onAnother: () => void }) {
+  const navigate = useNavigate();
+  return (
+    <ImmersiveShell title="Reports uploaded" stepKey="batch" onClose={() => void navigate({ to: "/my-reports" })} closeLabel="Close and see my reports"
+      footer={<p className="text-center"><Button variant="link" className="text-muted-foreground" onClick={onAnother}>Upload more reports</Button></p>}>
+      <div className="space-y-8">
+        <div className="space-y-3 text-center">
+          <div className="mx-auto flex size-16 items-center justify-center rounded-full bg-primary/15 shadow-[0_0_50px_-10px] shadow-primary"><CheckCircle2 className="size-8 text-primary" aria-hidden /></div>
+          <h2 className="text-3xl font-semibold tracking-tight sm:text-4xl">We're reading your {reports.length} reports</h2>
+          <p className="text-lg text-muted-foreground">They're read one after another, usually within a few minutes.</p>
+        </div>
+        <ul className="space-y-2">{reports.map((r, i) => <li key={r.id} className="animate-emerge flex items-center justify-between gap-3 rounded-2xl border border-white/12 bg-white/[0.04] px-4 py-3" style={{ animationDelay: `${i * 60}ms` }}>
+          <div className="min-w-0"><p className="truncate font-medium">{r.label}</p><p className="text-sm text-primary">{r.readAs}</p></div>
+          <Button size="sm" variant="outline" className="shrink-0 rounded-full" onClick={() => void (r.isLab ? navigate({ to: "/reports/$reportId", params: { reportId: r.id } }) : navigate({ to: "/records/$recordId", params: { recordId: r.id } }))}>Open</Button>
+        </li>)}</ul>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Button size="lg" className="h-12 rounded-full" onClick={() => void navigate({ to: "/symptoms" })}><Stethoscope aria-hidden />Check my symptoms</Button>
+          <Button size="lg" variant="outline" className="h-12 rounded-full" onClick={() => void navigate({ to: "/insights" })}><FileSearch aria-hidden />See my insights</Button>
+        </div>
+      </div>
+    </ImmersiveShell>
   );
 }
 

@@ -21,19 +21,31 @@ export function kindOf(file: { name: string; type: string }): PickedKind | null 
   return null;
 }
 
-/** An error message for the selection, or null when it can be converted. */
+export const MAX_FILES = 20;
+export const MAX_REPORTS = 10;
+
+/** An error message for the selection, or null when it can be converted. Any mix of PDFs, Word files and photos is fine. */
 export function checkSelection(files: { name: string; type: string; size: number }[]): string | null {
   if (!files.length) return "Choose a file to upload.";
-  const kinds = files.map(kindOf);
-  if (kinds.some(k => k == null)) {
-    const legacy = files.some(f => /\.doc$/i.test(f.name));
-    return legacy ? "Old Word files (.doc) can't be read. Save it as .docx or PDF and try again." : "Please choose a PDF, a Word file (.docx) or a photo (JPG, PNG).";
-  }
-  if (files.length > 1 && kinds.some(k => k !== "image")) return "You can pick several photos at once, but only one PDF or Word file.";
-  if (files.length > MAX_IMAGES) return `Please pick up to ${MAX_IMAGES} photos at a time.`;
-  if (files.some(f => f.size > MAX_SOURCE_BYTES)) return "One of these files is larger than 15 MB. Please choose a smaller file.";
+  const bad = files.find(f => kindOf(f) == null);
+  if (bad) return /\.doc$/i.test(bad.name) ? `"${bad.name}" is an old Word file (.doc). Save it as .docx or PDF and try again.` : `"${bad.name}" can't be read. Please choose PDFs, Word files (.docx) or photos (JPG, PNG).`;
+  if (files.length > MAX_FILES) return `Please pick up to ${MAX_FILES} files at a time.`;
+  const big = files.find(f => f.size > MAX_SOURCE_BYTES);
+  if (big) return `"${big.name}" is larger than 15 MB. Please choose a smaller file.`;
   return null;
 }
+
+/**
+ * Splits a selection into reports: every PDF and Word file is its own report; photos are pages of one
+ * report unless `separatePhotos` is set (then each photo is a report).
+ */
+export function groupIntoReports<T extends { name: string; type: string }>(files: T[], separatePhotos: boolean): T[][] {
+  const photos = files.filter(f => kindOf(f) === "image");
+  const docs = files.filter(f => kindOf(f) !== "image").map(f => [f]);
+  const photoGroups = !photos.length ? [] : separatePhotos ? photos.map(f => [f]) : photos.length > MAX_IMAGES ? chunk(photos, MAX_IMAGES) : [photos];
+  return [...docs, ...photoGroups];
+}
+const chunk = <T,>(list: T[], n: number) => Array.from({ length: Math.ceil(list.length / n) }, (_, i) => list.slice(i * n, i * n + n));
 
 const FIXED_DATE = new Date(Date.UTC(2000, 0, 1));
 async function fixed(doc: import("pdf-lib").PDFDocument) {
@@ -203,12 +215,13 @@ export async function toPdf(files: File[]): Promise<{ bytes: Uint8Array; pages: 
   const problem = checkSelection(files);
   if (problem) throw new ConvertError(problem);
   const kind = kindOf(files[0]!)!;
+  if (files.length > 1 && (kind !== "image" || files.some(f => kindOf(f) !== "image") || files.length > MAX_IMAGES)) throw new ConvertError("Only photos can be joined into one report.");
   const bytes = kind === "pdf" ? await readBytes(files[0]!) : kind === "docx" ? await docxToPdf(files[0]!) : await imagesToPdf(files);
   if (bytes.length > MAX_PDF_BYTES) throw new ConvertError(kind === "image" ? "These photos make a file larger than 10 MB. Try fewer photos." : "This file is larger than 10 MB. Please choose a smaller one.");
   const { PDFDocument } = await import("pdf-lib");
   let pages: number;
   try { pages = (await PDFDocument.load(bytes, { ignoreEncryption: true, updateMetadata: false })).getPageCount(); }
   catch { throw new ConvertError("This PDF couldn't be opened. Please choose another file."); }
-  if (pages > MAX_PDF_PAGES) throw new ConvertError(`This file has ${pages} pages. Please choose a report with ${MAX_PDF_PAGES} pages or fewer.`);
+  if (pages > MAX_PDF_PAGES) throw new ConvertError(`"${files[0]!.name}" has ${pages} pages. Please choose a report with ${MAX_PDF_PAGES} pages or fewer.`);
   return { bytes, pages, kind };
 }
