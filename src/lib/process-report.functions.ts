@@ -53,7 +53,11 @@ export const processReport = createServerFn({ method: "POST" })
         throw error;
       }
       await supabase.from("reports").update({ summary: { progress: "checking" } }).eq("id", report.id);
-      const date = report.report_date ?? (extracted.report_date && /^\d{4}-\d{2}-\d{2}$/.test(extracted.report_date) && !Number.isNaN(Date.parse(extracted.report_date)) ? extracted.report_date : null);
+      // Dates in the future, before 1950 or before the patient's birth are dropped (they'd misorder trends).
+      const { safeReportDate } = await import("@/lib/report-date");
+      const { birthDate } = await import("@/lib/health-data.server");
+      const dob = await birthDate(supabase);
+      const date = safeReportDate(report.report_date, { dob }) ?? safeReportDate(extracted.report_date, { dob });
       const previous: import("@/lib/report-analysis").PreviousResult[] = [];
       if (date) await timer.time("history_read", async () => {
         for (let offset = 0; ; offset += 100) {

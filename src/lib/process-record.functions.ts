@@ -40,10 +40,13 @@ export const processRecord = createServerFn({ method: "POST" })
       try { record = await extractRecord(bytes, timer); }
       catch (error) { if (error instanceof AiError) failure = aiErrorMessage(error); throw error; }
       const { pageCount, ...stored } = record;
+      const { safeReportDate } = await import("@/lib/report-date");
+      const { birthDate } = await import("@/lib/health-data.server");
+      const dob = await birthDate(supabase);
       const summary: Record<string, Json> = { record: stored, file_hash: hash, pages: pageCount, timings: timer.timings, ai_calls: timer.aiCalls };
       const { error: saveError } = await supabase.from("reports").update({
         status: "done", summary,
-        report_date: report.report_date ?? stored.record_date,
+        report_date: safeReportDate(report.report_date, { dob }) ?? safeReportDate(stored.record_date, { dob }),
         lab_name: report.lab_name ?? stored.facility,
       }).eq("id", report.id);
       if (saveError) throw saveError;

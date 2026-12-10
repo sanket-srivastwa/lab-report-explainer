@@ -3,6 +3,8 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ReportDetails } from "@/components/report-details";
 import { reportQuery, resultsQuery, historyQuery } from "@/lib/report-queries";
+import { ProfileCaution } from "@/components/profile-caution";
+import { readProfile } from "@/lib/patient-profile";
 
 export const Route = createFileRoute("/_authenticated/reports_/$reportId")({
   validateSearch: (s: Record<string, unknown>): { filter?: string } =>
@@ -45,7 +47,8 @@ function DetailsPage() {
   const { reportId } = Route.useParams();
   const search = Route.useSearch();
   const navigate = Route.useNavigate();
-  return <ReportDetails reportId={reportId} {...(search.filter ? { filterValue: search.filter } : {})} onFilterChange={filter => { void navigate({ to: ".", search: filter === "all" ? {} : { filter }, replace: true }); }} />;
+  const { user } = Route.useRouteContext();
+  return <div className="space-y-6"><ProfileCaution profile={readProfile(user.user_metadata)} /><ReportDetails reportId={reportId} {...(search.filter ? { filterValue: search.filter } : {})} onFilterChange={filter => { void navigate({ to: ".", search: filter === "all" ? {} : { filter }, replace: true }); }} /></div>;
 }
 
 function DetailsError({ error, reset }: ErrorComponentProps) {

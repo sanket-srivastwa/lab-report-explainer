@@ -46,6 +46,7 @@ type Item = {
   title: string; date: string;
 };
 type Done = { id: string; isLab: boolean; readAs: string; label: string };
+type Discarded = { key: string; message: string; item: Item };
 type Pending = { id: string; path: string; label: string; detection: Detection | null };
 
 const fileKey = (f: File) => `${f.name}:${f.size}:${f.lastModified}`;
@@ -64,8 +65,11 @@ function UploadPage() {
   const [dragging, setDragging] = useState(false);
   const [pending, setPending] = useState<Pending[]>([]);
   const [done, setDone] = useState<Done[] | null>(null);
-  /** Reports removed because they're about someone else (one sentence each). */
-  const [discarded, setDiscarded] = useState<string[]>([]);
+  /** Reports removed because they're about someone else; kept in memory so "It's mine" can upload them again. */
+  const [discarded, setDiscarded] = useState<Discarded[]>([]);
+  const [keeping, setKeeping] = useState<string | null>(null);
+  /** A daily-limit message that must stay visible on the summary screens too. */
+  const [notice, setNotice] = useState<string | null>(null);
   const prepared = useRef(new Map<string, Pick<Item, "prepared" | "error" | "duplicate">>());
   const chain = useRef<Promise<unknown>>(Promise.resolve());
   const doneSoFar = useRef<Done[]>([]);
@@ -76,7 +80,7 @@ function UploadPage() {
   const busy = phase === "preparing" || phase === "uploading";
   const photoCount = files.filter(f => kindOf(f) === "image").length;
 
-  function reset() { setPhase("idle"); setFiles([]); setItems([]); setError(null); setStatus(null); setPending([]); setDone(null); setDiscarded([]); setSeparatePhotos(false); doneSoFar.current = []; }
+  function reset() { setPhase("idle"); setFiles([]); setItems([]); setError(null); setStatus(null); setPending([]); setDone(null); setDiscarded([]); setNotice(null); setSeparatePhotos(false); doneSoFar.current = []; }
 
   /** Converts each report to a PDF (once; results are cached) and checks for repeat uploads. */
   async function prepare(all: File[], separate: boolean) {
@@ -151,38 +155,49 @@ function UploadPage() {
 
   const toUpload = items.filter(i => i.prepared && (!i.duplicate || i.readAgain));
 
+  /** Uploads one report and sorts it. `mine`: the user said a removed report is theirs after all. */
+  async function uploadOne(item: Item, of: string, mine = false): Promise<
+    { kind: "started" } | { kind: "unsure"; pending: Pending } | { kind: "removed"; message: string } | { kind: "limited"; message: string } | { kind: "failed" }> {
+    try {
+      setStatus(`Uploading ${item.label}${of}…`);
+      const path = `${user.id}/${crypto.randomUUID()}.pdf`;
+      const { error: upErr } = await supabase.storage.from("reports").upload(path, new Blob([item.prepared!.bytes.slice()], { type: "application/pdf" }), { contentType: "application/pdf" });
+      if (upErr) throw new Error("upload");
+      const { data: report, error: insErr } = await supabase.from("reports")
+        .insert({ user_id: user.id, file_path: path, status: "uploaded", record_type: "lab_report", title: item.title.trim() || null, report_date: item.date || null }).select("id").single();
+      if (insErr || !report) throw new Error("save");
+      setStatus(`Working out what kind of report ${item.label} is${of}…`);
+      const r = await detect({ data: { report_id: report.id, label: item.label, ...(mine ? { mine: true } : {}) } }).catch(() => null);
+      // Someone else's report: the server has already deleted it.
+      if (r && !r.ok && "discarded" in r) return { kind: "removed", message: r.error };
+      // Daily limit reached: don't leave an unread report behind.
+      if (r && !r.ok && "limited" in r && r.limited) { await deleteReport(report.id).catch(() => undefined); return { kind: "limited", message: r.error }; }
+      const label = item.title.trim() || item.label;
+      if (r?.ok && r.confident) { start(report.id, path, r.detection.type, r.detection.description, label); return { kind: "started" }; }
+      return { kind: "unsure", pending: { id: report.id, path, label, detection: r?.ok ? r.detection : null } };
+    } catch {
+      return { kind: "failed" };
+    }
+  }
+
   async function handleUpload() {
     if (busy || !toUpload.length) return;
     setError(null);
     setPhase("uploading");
     doneSoFar.current = [];
     setDiscarded([]);
+    setNotice(null);
     const unsure: Pending[] = [];
     const failed: string[] = [];
-    const removed: string[] = [];
+    const removed: Discarded[] = [];
     const removedKeys = new Set<string>();
     let limited: string | null = null;
     for (const [n, item] of toUpload.entries()) {
-      const of = toUpload.length > 1 ? ` (${n + 1} of ${toUpload.length})` : "";
-      try {
-        setStatus(`Uploading ${item.label}${of}…`);
-        const path = `${user.id}/${crypto.randomUUID()}.pdf`;
-        const { error: upErr } = await supabase.storage.from("reports").upload(path, new Blob([item.prepared!.bytes.slice()], { type: "application/pdf" }), { contentType: "application/pdf" });
-        if (upErr) throw new Error("upload");
-        const { data: report, error: insErr } = await supabase.from("reports")
-          .insert({ user_id: user.id, file_path: path, status: "uploaded", record_type: "lab_report", title: item.title.trim() || null, report_date: item.date || null }).select("id").single();
-        if (insErr || !report) throw new Error("save");
-        setStatus(`Working out what kind of report ${item.label} is${of}…`);
-        const r = await detect({ data: { report_id: report.id, label: item.label } }).catch(() => null);
-        // Someone else's report: the server has already deleted it.
-        if (r && !r.ok && "discarded" in r) { removed.push(r.error); removedKeys.add(item.key); continue; }
-        // Daily limit reached: don't leave an unread report behind, and stop here.
-        if (r && !r.ok && "limited" in r && r.limited) { await deleteReport(report.id).catch(() => undefined); limited = r.error; break; }
-        if (r?.ok && r.confident) start(report.id, path, r.detection.type, r.detection.description, item.title.trim() || item.label);
-        else unsure.push({ id: report.id, path, label: item.title.trim() || item.label, detection: r?.ok ? r.detection : null });
-      } catch {
-        failed.push(item.label);
-      }
+      const r = await uploadOne(item, toUpload.length > 1 ? ` (${n + 1} of ${toUpload.length})` : "");
+      if (r.kind === "removed") { removed.push({ key: item.key, message: r.message, item }); removedKeys.add(item.key); }
+      else if (r.kind === "limited") { limited = r.message; break; }
+      else if (r.kind === "unsure") unsure.push(r.pending);
+      else if (r.kind === "failed") failed.push(item.label);
     }
     if (removed.length) {
       setDiscarded(removed);
@@ -190,10 +205,23 @@ function UploadPage() {
       setFiles(f => f.filter(x => !gone.has(fileKey(x))));
       setItems(list => list.filter(i => !removedKeys.has(i.key)));
     }
-    if (limited) setError(limited + (doneSoFar.current.length ? " The reports before it were uploaded." : ""));
+    if (limited) { setError(limited + (doneSoFar.current.length ? " The reports before it were uploaded." : "")); setNotice(limited); }
     else if (failed.length) setError(`${failed.join(", ")} couldn't be uploaded. Please try ${failed.length === 1 ? "it" : "them"} again.`);
     if (unsure.length) { setPending(unsure); setPhase("confirm"); setStatus(null); return; }
     if (doneSoFar.current.length) finish(); else { setPhase(items.length > removedKeys.size ? "ready" : "idle"); setStatus(null); }
+  }
+
+  /** "It's mine": upload a removed report again, telling the server to trust it and learn the name. */
+  async function keepMine(d: Discarded) {
+    if (keeping) return;
+    setKeeping(d.key); setError(null);
+    const r = await uploadOne(d.item, "", true);
+    setKeeping(null); setStatus(null);
+    if (r.kind === "failed") { setError(`${d.item.label} couldn't be uploaded. Please try again.`); return; }
+    if (r.kind === "limited") { setError(r.message); setNotice(r.message); return; }
+    setDiscarded(list => list.filter(x => x.key !== d.key));
+    if (r.kind === "unsure") { setDone(null); setPending([r.pending]); setPhase("confirm"); return; }
+    if (r.kind === "started") setDone([...doneSoFar.current]);
   }
 
   async function confirmType(type: RecordType) {
@@ -207,8 +235,9 @@ function UploadPage() {
     if (!rest.length) finish();
   }
 
-  if (done?.length === 1) return <NextStep id={done[0]!.id} isLab={done[0]!.isLab} readAs={done[0]!.readAs} onAnother={reset} discarded={discarded} />;
-  if (done && done.length > 1) return <BatchDone reports={done} onAnother={reset} discarded={discarded} />;
+  const notYours = (dark: boolean) => <NotYours items={discarded} dark={dark} keeping={keeping} onKeep={d => void keepMine(d)} note={notice} />;
+  if (done?.length === 1) return <NextStep id={done[0]!.id} isLab={done[0]!.isLab} readAs={done[0]!.readAs} onAnother={reset} notices={notYours(true)} />;
+  if (done && done.length > 1) return <BatchDone reports={done} onAnother={reset} notices={notYours(true)} />;
 
   const first = pending[0];
   if (phase === "confirm" && first) return (
@@ -287,7 +316,7 @@ function UploadPage() {
               </label>
               <label className="space-y-1">
                 <span className="text-sm font-medium text-foreground">Report date <span className="font-normal text-muted-foreground">(optional)</span></span>
-                <Input type="date" value={item.date} disabled={busy} max={new Date().toISOString().slice(0, 10)} onChange={e => edit(item.key, { date: e.target.value })} />
+                <Input type="date" value={item.date} disabled={busy} min="1950-01-01" max={new Date().toISOString().slice(0, 10)} onChange={e => edit(item.key, { date: e.target.value })} />
               </label>
             </div>}
         </li>)}
@@ -298,7 +327,7 @@ function UploadPage() {
 
       {status && <p role="status" className="flex items-center gap-2 text-base text-muted-foreground"><Loader2 className="size-4 animate-spin" aria-hidden />{status}</p>}
       {error && <p role="alert" className="rounded-md bg-destructive/10 px-3 py-2 text-base text-destructive">{error}</p>}
-      <NotYours messages={discarded} />
+      {notYours(false)}
 
       {toUpload.length > 0 && <Button size="lg" className="w-full" disabled={busy} onClick={() => void handleUpload()}>
         {phase === "uploading" ? <><Loader2 className="size-4 animate-spin" aria-hidden />Uploading…</> : <><FileUp aria-hidden />{toUpload.length === 1 ? "Upload and read" : `Upload and read ${toUpload.length} reports`}</>}
@@ -309,18 +338,27 @@ function UploadPage() {
 
 /** After several uploads: what each was read as, and where to go next. */
 /** Tells the user which uploads were removed because they're about someone else. */
-function NotYours({ messages, dark = false }: { messages: string[]; dark?: boolean }) {
-  if (!messages.length) return null;
+function NotYours({ items, dark = false, keeping, onKeep, note }: { items: Discarded[]; dark?: boolean; keeping: string | null; onKeep: (d: Discarded) => void; note?: string | null }) {
+  if (!items.length && !note) return null;
+  const box = `rounded-2xl border p-4 text-left ${dark ? "border-amber-400/40 bg-amber-400/10" : "border-amber-500/40 bg-amber-50 text-amber-950 dark:bg-amber-400/10 dark:text-amber-100"}`;
   return (
-    <div role="alert" className={`space-y-2 rounded-2xl border p-4 text-left ${dark ? "border-amber-400/40 bg-amber-400/10" : "border-amber-500/40 bg-amber-50 text-amber-950 dark:bg-amber-400/10 dark:text-amber-100"}`}>
-      <p className="flex items-center gap-2 font-semibold"><UserX className="size-5 shrink-0" aria-hidden />{messages.length === 1 ? "We removed a report that isn't yours" : `We removed ${messages.length} reports that aren't yours`}</p>
-      <ul className="list-disc space-y-1 pl-6 text-sm">{messages.map(m => <li key={m}>{m}</li>)}</ul>
-      <p className="text-sm opacity-80">It was deleted and not read, so it won't mix into your trends or insights. If it is yours, check your name and details in <Link to="/profile" className="underline underline-offset-2">My profile</Link> and upload it again.</p>
+    <div className="space-y-3">
+      {note && <p role="alert" className={`${box} text-sm`}>{note}</p>}
+      {items.length > 0 && <div role="alert" className={`${box} space-y-2`}>
+        <p className="flex items-center gap-2 font-semibold"><UserX className="size-5 shrink-0" aria-hidden />{items.length === 1 ? "We removed a report that isn't yours" : `We removed ${items.length} reports that aren't yours`}</p>
+        <ul className="space-y-2 text-sm">{items.map(d => <li key={d.key} className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+          <span>{d.message}</span>
+          <Button size="sm" variant="outline" className="shrink-0 bg-transparent" disabled={!!keeping} onClick={() => onKeep(d)}>
+            {keeping === d.key ? <><Loader2 className="size-4 animate-spin" aria-hidden />Uploading…</> : "It's mine, upload it"}
+          </Button>
+        </li>)}</ul>
+        <p className="text-sm opacity-80">{items.length === 1 ? "It was deleted and not read, so it won't" : "They were deleted and not read, so they won't"} mix into your trends or insights. If the name is yours (a nickname or another spelling), choose "It's mine" and we'll remember it.</p>
+      </div>}
     </div>
   );
 }
 
-function BatchDone({ reports, onAnother, discarded }: { reports: Done[]; onAnother: () => void; discarded: string[] }) {
+function BatchDone({ reports, onAnother, notices }: { reports: Done[]; onAnother: () => void; notices: React.ReactNode }) {
   const navigate = useNavigate();
   return (
     <ImmersiveShell title="Reports uploaded" stepKey="batch" onClose={() => void navigate({ to: "/my-reports" })} closeLabel="Close and see my reports"
@@ -331,7 +369,7 @@ function BatchDone({ reports, onAnother, discarded }: { reports: Done[]; onAnoth
           <h2 className="text-3xl font-semibold tracking-tight sm:text-4xl">We're reading your {reports.length} reports</h2>
           <p className="text-lg text-muted-foreground">They're read one after another, usually within a few minutes.</p>
         </div>
-        <NotYours messages={discarded} dark />
+        {notices}
         <ul className="space-y-2">{reports.map((r, i) => <li key={r.id} className="animate-emerge flex items-center justify-between gap-3 rounded-2xl border border-white/12 bg-white/[0.04] px-4 py-3" style={{ animationDelay: `${i * 60}ms` }}>
           <div className="min-w-0"><p className="truncate font-medium">{r.label}</p><p className="text-sm text-primary">{r.readAs}</p></div>
           <Button size="sm" variant="outline" className="shrink-0 rounded-full" onClick={() => void (r.isLab ? navigate({ to: "/reports/$reportId", params: { reportId: r.id } }) : navigate({ to: "/records/$recordId", params: { recordId: r.id } }))}>Open</Button>
@@ -346,7 +384,7 @@ function BatchDone({ reports, onAnother, discarded }: { reports: Done[]; onAnoth
 }
 
 /** Shown after every upload, full-screen: read the report on its own, or add symptoms so both are analysed together. */
-function NextStep({ id, isLab, readAs, onAnother, discarded = [] }: { id: string; isLab: boolean; readAs: string; onAnother: () => void; discarded?: string[] }) {
+function NextStep({ id, isLab, readAs, onAnother, notices = null }: { id: string; isLab: boolean; readAs: string; onAnother: () => void; notices?: React.ReactNode }) {
   const navigate = useNavigate();
   const analyse = () => isLab ? navigate({ to: "/reports/$reportId", params: { reportId: id } }) : navigate({ to: "/records/$recordId", params: { recordId: id } });
   const card = "group flex flex-col gap-3 rounded-3xl border p-7 text-left transition-all duration-300 hover:-translate-y-1 focus-visible:outline-2 focus-visible:outline-primary";
@@ -359,7 +397,7 @@ function NextStep({ id, isLab, readAs, onAnother, discarded = [] }: { id: string
           <h2 className="text-3xl font-semibold tracking-tight sm:text-4xl">We're reading your report</h2>
           <p className="text-sm font-medium text-primary">Read as: {readAs}</p>
           <p className="text-lg text-muted-foreground">What would you like to do next?</p>
-          <NotYours messages={discarded} dark />
+          {notices}
         </div>
         <div className="grid gap-4 sm:grid-cols-2">
           <button type="button" onClick={() => void navigate({ to: "/symptoms", search: { report: id } })} className={`${card} animate-emerge border-primary bg-primary/15 shadow-[0_0_40px_-12px] shadow-primary/70`}>

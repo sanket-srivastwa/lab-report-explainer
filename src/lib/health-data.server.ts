@@ -59,6 +59,13 @@ export async function loadFocusReport(supabase: SupabaseClient<Database>, userId
   return { status: report.status, summary: { id: report.id, is_lab: isLab, label, date: report.report_date, abnormal: abnormal.slice(0, 25), impression } };
 }
 
+/** The signed-in user's date of birth from About you, or null. */
+export async function birthDate(supabase: SupabaseClient<Database>): Promise<string | null> {
+  const { readProfile } = await import("@/lib/patient-profile");
+  const { data } = await supabase.auth.getUser().catch(() => ({ data: { user: null } }));
+  return readProfile(data.user?.user_metadata)?.dob ?? null;
+}
+
 /** The signed-in user's health profile, read fresh with their own token (metadata in the JWT can be stale). */
 export async function loadProfile(supabase: SupabaseClient<Database>) {
   const { readProfile, profilePayload } = await import("@/lib/patient-profile");

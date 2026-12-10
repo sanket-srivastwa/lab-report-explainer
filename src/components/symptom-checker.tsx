@@ -245,6 +245,16 @@ function Urgent({ signs, onBack }: { signs: EmergencySign[]; onBack: () => void 
   return <div role="alert" className="space-y-4 rounded-xl border-2 border-status-red-fg/40 bg-status-red-bg p-6 text-status-red-fg">
     <p className="flex items-center gap-2 text-2xl font-semibold"><AlertTriangle className="size-7 shrink-0" aria-hidden />Please get medical help now</p>
     <p className="text-foreground">You mentioned: <span className="font-semibold">{labels.join("; ")}</span>. This can be a sign of something that needs urgent attention, so we've paused the questions.</p>
+    {signs.includes("self_harm") && <section aria-labelledby="crisis-help" className="space-y-2 rounded-lg border border-status-red-fg/30 bg-background p-4 text-foreground">
+      <h3 id="crisis-help" className="text-lg font-semibold">You don't have to face this alone</h3>
+      <p>Talking to someone now can help. These lines are free, confidential and open 24 hours:</p>
+      <div className="flex flex-wrap gap-2">
+        <a href="tel:14416" className="inline-flex items-center gap-2 rounded-full bg-primary px-4 py-2 font-semibold text-primary-foreground"><Phone className="size-4" aria-hidden />Tele-MANAS 14416 (India)</a>
+        <a href="tel:18008914416" className="inline-flex items-center gap-2 rounded-full border border-border px-4 py-2 font-semibold"><Phone className="size-4" aria-hidden />1-800-891-4416</a>
+        <a href="tel:112" className="inline-flex items-center gap-2 rounded-full border border-border px-4 py-2 font-semibold"><Phone className="size-4" aria-hidden />112 emergency</a>
+      </div>
+      <p className="text-sm text-muted-foreground">Outside India, find a local helpline at <a href="https://findahelpline.com" target="_blank" rel="noreferrer" className="underline underline-offset-2">findahelpline.com</a>. If you might act on these thoughts, please stay with someone you trust and call 112.</p>
+    </section>}
     <p className="flex items-start gap-2 text-foreground"><Phone className="mt-0.5 size-5 shrink-0" aria-hidden />Call your local emergency number (112 in India and Europe, 911 in the US, 999 in the UK) or go to the nearest emergency department. If you can't, contact a doctor straight away.</p>
     <Button variant="outline" onClick={onBack} className="bg-background">I chose this by mistake</Button>
   </div>;

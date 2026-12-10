@@ -6,6 +6,8 @@ import { LogoMark } from "@/components/logo";
 import { MAIN_NAV } from "@/lib/nav";
 import { profileComplete } from "@/lib/patient-profile";
 import { supabase } from "@/integrations/supabase/client";
+import { AiConsentDialog } from "@/components/ai-consent-dialog";
+import { hasAiConsent } from "@/lib/ai-consent";
 
 export const Route = createFileRoute("/_authenticated")({
   ssr: false,
@@ -35,6 +37,7 @@ function AppLayout() {
 
   return (
     <div className="min-h-[70vh]">
+      {!hasAiConsent(user.user_metadata) && <AiConsentDialog onSignOut={() => void handleSignOut()} />}
       <header className="border-b border-border bg-card">
         <div className="mx-auto grid max-w-4xl grid-cols-[minmax(0,1fr)_auto] items-center gap-3 px-4 py-3">
           <Link to="/my-reports" className="flex min-w-0 items-center gap-2.5 text-lg font-semibold tracking-tight text-foreground">

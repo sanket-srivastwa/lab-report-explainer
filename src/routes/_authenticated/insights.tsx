@@ -8,6 +8,7 @@ import { ReportsLoading } from "@/components/reports-loading";
 import { reportsQuery } from "@/lib/reports-query";
 import { reportQuery } from "@/lib/report-queries";
 import { insightReports, insightsSearch } from "@/lib/insights-presentation";
+import { ProfileCaution } from "@/components/profile-caution";
 
 export const Route = createFileRoute("/_authenticated/insights")({
   validateSearch: insightsSearch,
@@ -34,6 +35,7 @@ function Page() {
   const { user } = Route.useRouteContext();
   const { section = "explanations", view } = Route.useSearch();
   const navigate = Route.useNavigate();
-  if (view !== "report") return <div className="space-y-6"><InsightsViewTabs active="all" /><HealthPicturePage about={profileLines(readProfile(user.user_metadata))} /></div>;
-  return <div className="space-y-6"><InsightsViewTabs active="report" /><InsightsPage section={section} onSectionChange={section => { void navigate({ search: { section, view }, replace: true }); }} onReportChange={reportId => { void navigate({ to: "/insights/$reportId", params: { reportId }, search: { section } }); }} /></div>;
+  const caution = <ProfileCaution profile={readProfile(user.user_metadata)} />;
+  if (view !== "report") return <div className="space-y-6"><InsightsViewTabs active="all" />{caution}<HealthPicturePage about={profileLines(readProfile(user.user_metadata))} /></div>;
+  return <div className="space-y-6"><InsightsViewTabs active="report" />{caution}<InsightsPage section={section} onSectionChange={section => { void navigate({ search: { section, view }, replace: true }); }} onReportChange={reportId => { void navigate({ to: "/insights/$reportId", params: { reportId }, search: { section } }); }} /></div>;
 }

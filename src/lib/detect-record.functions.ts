@@ -20,14 +20,15 @@ export type DetectResult =
  * can't mix into this user's trends, insights or symptom check. Names on kept reports are
  * remembered (auth metadata) so later uploads are compared with them too.
  */
-async function samePersonGuard(supabase: SupabaseClient<Database>, report: { id: string; file_path: string }, patient: ReportPatient | null | undefined, label: string): Promise<DetectResult | null> {
+async function samePersonGuard(supabase: SupabaseClient<Database>, report: { id: string; file_path: string }, patient: ReportPatient | null | undefined, label: string, mine = false): Promise<DetectResult | null> {
   if (!patient) return null;
   const { data } = await supabase.auth.getUser();
   const meta: Record<string, unknown> = data.user?.user_metadata ?? {};
   const account = displayName(meta) || null;
   const known = readReportNames(meta);
   const profile = profilePayload(readProfile(meta));
-  const mismatch = checkSamePerson(patient, { names: [account, ...known].filter((n): n is string => !!n), sex: profile?.sex === "male" || profile?.sex === "female" ? profile.sex : null, age_years: profile?.age_years ?? null });
+  // "It's mine": the user confirmed this report is theirs after a removal; trust them and learn the name.
+  const mismatch = mine ? null : checkSamePerson(patient, { names: [account, ...known].filter((n): n is string => !!n), sex: profile?.sex === "male" || profile?.sex === "female" ? profile.sex : null, age_years: profile?.age_years ?? null });
   if (mismatch) {
     await supabase.from("reports").delete().eq("id", report.id);
     const { error } = await supabase.storage.from("reports").remove([report.file_path]);
@@ -45,7 +46,7 @@ async function samePersonGuard(supabase: SupabaseClient<Database>, report: { id:
 /** Reads the user's own just-uploaded file, decides its record type and saves it on the report row. */
 export const detectRecord = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d) => z.object({ report_id: z.string().uuid(), label: z.string().max(200).optional() }).parse(d))
+  .inputValidator((d) => z.object({ report_id: z.string().uuid(), label: z.string().max(200).optional(), mine: z.boolean().optional() }).parse(d))
   .handler(async ({ data, context }): Promise<DetectResult> => {
     const { supabase, userId } = context;
     const { data: report } = await supabase.from("reports").select("id, user_id, file_path, status").eq("id", data.report_id).maybeSingle();
@@ -58,7 +59,7 @@ export const detectRecord = createServerFn({ method: "POST" })
       if (new TextDecoder().decode(bytes.slice(0, 5)) !== "%PDF-") throw new Error("not a PDF");
       const { detectRecordType } = await import("@/lib/detect-record.server");
       const { by, patient, ...detection } = await detectRecordType(bytes);
-      const blocked = await samePersonGuard(supabase, { id: report.id, file_path: report.file_path }, patient, data.label ?? "This report");
+      const blocked = await samePersonGuard(supabase, { id: report.id, file_path: report.file_path }, patient, data.label ?? "This report", data.mine === true);
       if (blocked) return blocked;
       const confident = by === "ai" && detection.confidence >= CONFIDENT;
       if (confident) await supabase.from("reports").update({ record_type: detection.type }).eq("id", report.id).eq("status", "uploaded");

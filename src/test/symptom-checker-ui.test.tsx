@@ -25,6 +25,18 @@ describe("Symptom check page", () => {
     expect(ask).toHaveBeenCalledTimes(1);
   });
 
+  it("shows crisis helplines when self-harm is ticked", async () => {
+    ask.mockResolvedValueOnce(question("Do you get tired climbing stairs?"));
+    render(<SymptomChecker />);
+    fireEvent.click(screen.getByRole("button", { name: "Start from my reports" }));
+    await screen.findByRole("heading", { name: "Do you get tired climbing stairs?" });
+    fireEvent.click(screen.getByRole("button", { name: "Feeling very unwell right now?" }));
+    fireEvent.click(screen.getByLabelText("Thoughts of harming yourself"));
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    expect(screen.getByRole("heading", { name: "You don't have to face this alone" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Tele-MANAS 14416/ })).toHaveAttribute("href", "tel:14416");
+  });
+
   it("stops when a 'yes' answer is a red flag", async () => {
     ask.mockResolvedValueOnce(question("Have you fainted or nearly fainted recently?"));
     render(<SymptomChecker />);
