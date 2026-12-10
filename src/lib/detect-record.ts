@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { RECORD_TYPES, type RecordType } from "@/lib/records";
 import { pageHasLabData } from "@/lib/report-pipeline";
+import { reportPatientSchema } from "@/lib/same-person";
 
 /** Shared (browser + server): what the AI says a document is. */
 export const detectionSchema = z.object({
@@ -8,6 +9,8 @@ export const detectionSchema = z.object({
   confidence: z.number().min(0).max(1),
   /** A few words a patient understands, e.g. "Blood test (CBC, lipid profile)". */
   description: z.string().max(80).nullable(),
+  /** Who the report is about, as printed on it; used only to check it's the account holder's. */
+  patient: reportPatientSchema.nullable().optional(),
 });
 export type Detection = z.infer<typeof detectionSchema>;
 /** Below this, the user is asked to confirm the type before reading starts. */
@@ -20,7 +23,8 @@ Types:
 - imaging: a radiology or cardiac imaging report (X-ray, ultrasound/USG, CT, MRI, mammogram, DEXA, PET, echo, ECG, TMT).
 - other: anything else medical (endoscopy, colonoscopy, biopsy, histopathology, cytology, discharge summary, consultation note, vaccination record).
 If a document mixes types, pick what most of it is. confidence 0 to 1. description: at most 8 plain words naming what it is, no patient details.
-Return JSON only: {"type":"lab_report","confidence":0.9,"description":"Blood test (CBC, thyroid)"}`;
+patient: the patient the document is about, exactly as printed (name without titles like Mr/Mrs; sex "male" or "female"; age in years). Use null for anything not printed. Never guess, and never use the doctor's, lab's or a relative's name (ignore "S/O", "W/O", "referred by").
+Return JSON only: {"type":"lab_report","confidence":0.9,"description":"Blood test (CBC, thyroid)","patient":{"name":"Asha Verma","sex":"female","age_years":34}}`;
 
 const RX = /\b(rx|tab\.?|tablet|cap\.?|capsule|syp\.?|syrup|inj\.?)\b[\s\S]{0,60}\b(\d+\s?(mg|mcg|ml|iu)|od|bd|tds|qid|hs|sos|once daily|twice daily|after food|before food)\b/i;
 const IMAGING = /\b(ultrasound|ultrasonography|usg|sonography|x-?ray|radiograph|ct scan|computed tomography|mri|magnetic resonance|mammogra|doppler|dexa|pet[- ]ct|echocardiogra|2d echo|ecg|electrocardiogra|radiolog)/i;

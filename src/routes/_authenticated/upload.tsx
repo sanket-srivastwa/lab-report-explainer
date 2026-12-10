@@ -5,7 +5,7 @@ import { processReport } from "@/lib/process-report.functions";
 import { processRecord } from "@/lib/process-record.functions";
 import { useRef, useState } from "react";
 import { ImmersiveShell } from "@/components/immersive-shell";
-import { ArrowLeft, CheckCircle2, FileSearch, FileText, FileUp, Image as ImageIcon, Loader2, Lock, Stethoscope, X } from "lucide-react";
+import { ArrowLeft, CheckCircle2, FileSearch, FileText, FileUp, Image as ImageIcon, Loader2, Lock, Stethoscope, UserX, X } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { sha256Hex } from "@/lib/upload-rules";
@@ -63,6 +63,8 @@ function UploadPage() {
   const [dragging, setDragging] = useState(false);
   const [pending, setPending] = useState<Pending[]>([]);
   const [done, setDone] = useState<Done[] | null>(null);
+  /** Reports removed because they're about someone else (one sentence each). */
+  const [discarded, setDiscarded] = useState<string[]>([]);
   const prepared = useRef(new Map<string, Pick<Item, "prepared" | "error" | "duplicate">>());
   const chain = useRef<Promise<unknown>>(Promise.resolve());
   const doneSoFar = useRef<Done[]>([]);
@@ -73,7 +75,7 @@ function UploadPage() {
   const busy = phase === "preparing" || phase === "uploading";
   const photoCount = files.filter(f => kindOf(f) === "image").length;
 
-  function reset() { setPhase("idle"); setFiles([]); setItems([]); setError(null); setStatus(null); setPending([]); setDone(null); setSeparatePhotos(false); doneSoFar.current = []; }
+  function reset() { setPhase("idle"); setFiles([]); setItems([]); setError(null); setStatus(null); setPending([]); setDone(null); setDiscarded([]); setSeparatePhotos(false); doneSoFar.current = []; }
 
   /** Converts each report to a PDF (once; results are cached) and checks for repeat uploads. */
   async function prepare(all: File[], separate: boolean) {
@@ -153,8 +155,11 @@ function UploadPage() {
     setError(null);
     setPhase("uploading");
     doneSoFar.current = [];
+    setDiscarded([]);
     const unsure: Pending[] = [];
     const failed: string[] = [];
+    const removed: string[] = [];
+    const removedKeys = new Set<string>();
     for (const [n, item] of toUpload.entries()) {
       const of = toUpload.length > 1 ? ` (${n + 1} of ${toUpload.length})` : "";
       try {
@@ -166,16 +171,24 @@ function UploadPage() {
           .insert({ user_id: user.id, file_path: path, status: "uploaded", record_type: "lab_report", title: item.title.trim() || null, report_date: item.date || null }).select("id").single();
         if (insErr || !report) throw new Error("save");
         setStatus(`Working out what kind of report ${item.label} is${of}…`);
-        const r = await detect({ data: { report_id: report.id } }).catch(() => null);
+        const r = await detect({ data: { report_id: report.id, label: item.label } }).catch(() => null);
+        // Someone else's report: the server has already deleted it.
+        if (r && !r.ok && "discarded" in r) { removed.push(r.error); removedKeys.add(item.key); continue; }
         if (r?.ok && r.confident) start(report.id, path, r.detection.type, r.detection.description, item.title.trim() || item.label);
         else unsure.push({ id: report.id, path, label: item.title.trim() || item.label, detection: r?.ok ? r.detection : null });
       } catch {
         failed.push(item.label);
       }
     }
+    if (removed.length) {
+      setDiscarded(removed);
+      const gone = new Set(items.filter(i => removedKeys.has(i.key)).flatMap(i => i.files.map(fileKey)));
+      setFiles(f => f.filter(x => !gone.has(fileKey(x))));
+      setItems(list => list.filter(i => !removedKeys.has(i.key)));
+    }
     if (failed.length) setError(`${failed.join(", ")} couldn't be uploaded. Please try ${failed.length === 1 ? "it" : "them"} again.`);
     if (unsure.length) { setPending(unsure); setPhase("confirm"); setStatus(null); return; }
-    if (doneSoFar.current.length) finish(); else { setPhase("ready"); setStatus(null); }
+    if (doneSoFar.current.length) finish(); else { setPhase(items.length > removedKeys.size ? "ready" : "idle"); setStatus(null); }
   }
 
   async function confirmType(type: RecordType) {
@@ -189,8 +202,8 @@ function UploadPage() {
     if (!rest.length) finish();
   }
 
-  if (done?.length === 1) return <NextStep id={done[0]!.id} isLab={done[0]!.isLab} readAs={done[0]!.readAs} onAnother={reset} />;
-  if (done && done.length > 1) return <BatchDone reports={done} onAnother={reset} />;
+  if (done?.length === 1) return <NextStep id={done[0]!.id} isLab={done[0]!.isLab} readAs={done[0]!.readAs} onAnother={reset} discarded={discarded} />;
+  if (done && done.length > 1) return <BatchDone reports={done} onAnother={reset} discarded={discarded} />;
 
   const first = pending[0];
   if (phase === "confirm" && first) return (
@@ -280,6 +293,7 @@ function UploadPage() {
 
       {status && <p role="status" className="flex items-center gap-2 text-base text-muted-foreground"><Loader2 className="size-4 animate-spin" aria-hidden />{status}</p>}
       {error && <p role="alert" className="rounded-md bg-destructive/10 px-3 py-2 text-base text-destructive">{error}</p>}
+      <NotYours messages={discarded} />
 
       {toUpload.length > 0 && <Button size="lg" className="w-full" disabled={busy} onClick={() => void handleUpload()}>
         {phase === "uploading" ? <><Loader2 className="size-4 animate-spin" aria-hidden />Uploading…</> : <><FileUp aria-hidden />{toUpload.length === 1 ? "Upload and read" : `Upload and read ${toUpload.length} reports`}</>}
@@ -289,7 +303,19 @@ function UploadPage() {
 }
 
 /** After several uploads: what each was read as, and where to go next. */
-function BatchDone({ reports, onAnother }: { reports: Done[]; onAnother: () => void }) {
+/** Tells the user which uploads were removed because they're about someone else. */
+function NotYours({ messages, dark = false }: { messages: string[]; dark?: boolean }) {
+  if (!messages.length) return null;
+  return (
+    <div role="alert" className={`space-y-2 rounded-2xl border p-4 text-left ${dark ? "border-amber-400/40 bg-amber-400/10" : "border-amber-500/40 bg-amber-50 text-amber-950 dark:bg-amber-400/10 dark:text-amber-100"}`}>
+      <p className="flex items-center gap-2 font-semibold"><UserX className="size-5 shrink-0" aria-hidden />{messages.length === 1 ? "We removed a report that isn't yours" : `We removed ${messages.length} reports that aren't yours`}</p>
+      <ul className="list-disc space-y-1 pl-6 text-sm">{messages.map(m => <li key={m}>{m}</li>)}</ul>
+      <p className="text-sm opacity-80">It was deleted and not read, so it won't mix into your trends or insights. If it is yours, check your name and details in <Link to="/profile" className="underline underline-offset-2">My profile</Link> and upload it again.</p>
+    </div>
+  );
+}
+
+function BatchDone({ reports, onAnother, discarded }: { reports: Done[]; onAnother: () => void; discarded: string[] }) {
   const navigate = useNavigate();
   return (
     <ImmersiveShell title="Reports uploaded" stepKey="batch" onClose={() => void navigate({ to: "/my-reports" })} closeLabel="Close and see my reports"
@@ -300,6 +326,7 @@ function BatchDone({ reports, onAnother }: { reports: Done[]; onAnother: () => v
           <h2 className="text-3xl font-semibold tracking-tight sm:text-4xl">We're reading your {reports.length} reports</h2>
           <p className="text-lg text-muted-foreground">They're read one after another, usually within a few minutes.</p>
         </div>
+        <NotYours messages={discarded} dark />
         <ul className="space-y-2">{reports.map((r, i) => <li key={r.id} className="animate-emerge flex items-center justify-between gap-3 rounded-2xl border border-white/12 bg-white/[0.04] px-4 py-3" style={{ animationDelay: `${i * 60}ms` }}>
           <div className="min-w-0"><p className="truncate font-medium">{r.label}</p><p className="text-sm text-primary">{r.readAs}</p></div>
           <Button size="sm" variant="outline" className="shrink-0 rounded-full" onClick={() => void (r.isLab ? navigate({ to: "/reports/$reportId", params: { reportId: r.id } }) : navigate({ to: "/records/$recordId", params: { recordId: r.id } }))}>Open</Button>
@@ -314,7 +341,7 @@ function BatchDone({ reports, onAnother }: { reports: Done[]; onAnother: () => v
 }
 
 /** Shown after every upload, full-screen: read the report on its own, or add symptoms so both are analysed together. */
-function NextStep({ id, isLab, readAs, onAnother }: { id: string; isLab: boolean; readAs: string; onAnother: () => void }) {
+function NextStep({ id, isLab, readAs, onAnother, discarded = [] }: { id: string; isLab: boolean; readAs: string; onAnother: () => void; discarded?: string[] }) {
   const navigate = useNavigate();
   const analyse = () => isLab ? navigate({ to: "/reports/$reportId", params: { reportId: id } }) : navigate({ to: "/records/$recordId", params: { recordId: id } });
   const card = "group flex flex-col gap-3 rounded-3xl border p-7 text-left transition-all duration-300 hover:-translate-y-1 focus-visible:outline-2 focus-visible:outline-primary";
@@ -327,6 +354,7 @@ function NextStep({ id, isLab, readAs, onAnother }: { id: string; isLab: boolean
           <h2 className="text-3xl font-semibold tracking-tight sm:text-4xl">We're reading your report</h2>
           <p className="text-sm font-medium text-primary">Read as: {readAs}</p>
           <p className="text-lg text-muted-foreground">What would you like to do next?</p>
+          <NotYours messages={discarded} dark />
         </div>
         <div className="grid gap-4 sm:grid-cols-2">
           <button type="button" onClick={() => void navigate({ to: "/symptoms", search: { report: id } })} className={`${card} animate-emerge border-primary bg-primary/15 shadow-[0_0_40px_-12px] shadow-primary/70`}>
