@@ -13,13 +13,26 @@ afterEach(() => { cleanup(); sessionStorage.clear(); });
 beforeEach(() => { ask.mockReset(); });
 
 describe("Symptom check page", () => {
-  it("stops with urgent advice when an emergency sign is ticked, without asking the AI", () => {
+  it("stops with urgent advice when a warning sign is ticked, without asking the AI again", async () => {
+    ask.mockResolvedValueOnce(question("Do you get tired climbing stairs?"));
     render(<SymptomChecker />);
     fireEvent.click(screen.getByRole("button", { name: "Start from my reports" }));
+    await screen.findByRole("heading", { name: "Do you get tired climbing stairs?" });
+    fireEvent.click(screen.getByRole("button", { name: "Feeling very unwell right now?" }));
     fireEvent.click(screen.getByLabelText("Chest pain, pressure or tightness"));
     fireEvent.click(screen.getByRole("button", { name: "Continue" }));
     expect(screen.getByRole("alert")).toHaveTextContent("Please get medical help now");
-    expect(ask).not.toHaveBeenCalled();
+    expect(ask).toHaveBeenCalledTimes(1);
+  });
+
+  it("stops when a 'yes' answer is a red flag", async () => {
+    ask.mockResolvedValueOnce(question("Have you fainted or nearly fainted recently?"));
+    render(<SymptomChecker />);
+    fireEvent.click(screen.getByRole("button", { name: "Start from my reports" }));
+    await screen.findByRole("heading", { name: "Have you fainted or nearly fainted recently?" });
+    ask.mockResolvedValueOnce({ ok: true, step: { kind: "urgent", signs: ["faint"] } });
+    fireEvent.click(screen.getByRole("button", { name: "Yes" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Please get medical help now");
   });
 
   it("stops before the screen when the complaint itself is an emergency", () => {
@@ -29,22 +42,23 @@ describe("Symptom check page", () => {
     expect(screen.getByRole("alert")).toHaveTextContent("Vomiting blood");
   });
 
-  it("lets symptoms be typed on the safety check, added to what was written first", async () => {
-    ask.mockResolvedValueOnce(question("Do you get tired climbing stairs?"));
+  it("adds anything typed on the warning-sign screen to the next question's request", async () => {
+    ask.mockResolvedValueOnce(question("Do you get tired climbing stairs?")).mockResolvedValueOnce(question("Next?"));
     render(<SymptomChecker />);
     fireEvent.click(screen.getByRole("button", { name: "Start from my reports" }));
+    await screen.findByRole("heading", { name: "Do you get tired climbing stairs?" });
+    fireEvent.click(screen.getByRole("button", { name: "Feeling very unwell right now?" }));
     fireEvent.change(screen.getByLabelText(/Anything else bothering you/), { target: { value: "Hair fall for 3 months" } });
     expect(screen.getByRole("button", { name: "None of these" })).toBeDisabled();
     fireEvent.click(screen.getByRole("button", { name: "Continue" }));
-    await screen.findByRole("heading", { name: "Do you get tired climbing stairs?" });
-    expect(ask).toHaveBeenLastCalledWith({ data: expect.objectContaining({ complaint: "Hair fall for 3 months" }) });
+    fireEvent.click(screen.getByRole("button", { name: "Yes" }));
+    await waitFor(() => expect(ask).toHaveBeenLastCalledWith({ data: expect.objectContaining({ complaint: "Hair fall for 3 months" }) }));
   });
 
   it("asks one question at a time, sends earlier answers, and goes back without a new request", async () => {
     ask.mockResolvedValueOnce(question("Do you get tired climbing stairs?")).mockResolvedValueOnce(question("Have your periods been heavier than usual?"));
     render(<SymptomChecker fromReports />);
     fireEvent.click(screen.getByRole("button", { name: "Start from my reports" }));
-    fireEvent.click(screen.getByRole("button", { name: "None of these" }));
     expect(await screen.findByRole("heading", { name: "Do you get tired climbing stairs?" })).toBeInTheDocument();
     expect(ask).toHaveBeenLastCalledWith({ data: { complaint: null, emergency: [], answers: [], focus_report_id: null } });
 

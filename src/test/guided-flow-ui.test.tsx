@@ -15,7 +15,8 @@ const result = (focus: unknown, tests = [{ name: "Iron studies", kind: "lab", re
   likely_causes: [{ title: "Iron deficiency", strength: "moderate", evidence_for: ["Hb 10.4 g/dL."], evidence_against: [], what_would_confirm: "Iron studies." }],
   tests_to_upload: tests, specialist_to_consider: "General physician", seek_care_sooner_if: [] } } });
 const focus = { id: REPORT, is_lab: true, label: "City Lab", date: "2026-12-01", impression: null, abnormal: [{ item: "Haemoglobin", value: "10.4", unit: "g/dL", range: "12–15.5", direction: "low", critical: false }] };
-const passScreen = () => fireEvent.click(screen.getByRole("button", { name: "None of these" }));
+// There is no checklist before the questions any more; kept as a no-op so the steps still read in order.
+const passScreen = () => undefined;
 
 afterEach(() => { cleanup(); sessionStorage.clear(); });
 beforeEach(() => { ask.mockReset(); });
@@ -29,16 +30,14 @@ describe("First-run chooser", () => {
 });
 
 describe("Symptom check after an upload", () => {
-  it("skips the intro, takes an optional extra complaint, and sends the report id", async () => {
+  it("goes straight to a question about the report, with no checklist first", async () => {
     ask.mockResolvedValueOnce(question("Do you get breathless on stairs?"));
     render(<SymptomChecker reportId={REPORT} />);
     expect(screen.queryByRole("button", { name: "Start from my reports" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Back" })).toBeNull();
-    expect(screen.getByRole("button", { name: "Continue" })).toBeDisabled();
-    fireEvent.change(screen.getByRole("textbox"), { target: { value: "Hair fall for 3 months" } });
-    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    expect(screen.queryByRole("button", { name: "None of these" })).toBeNull();
     expect(await screen.findByRole("heading", { name: "Do you get breathless on stairs?" })).toBeInTheDocument();
-    expect(ask).toHaveBeenCalledWith({ data: { complaint: "Hair fall for 3 months", emergency: [], answers: [], focus_report_id: REPORT } });
+    expect(ask).toHaveBeenCalledTimes(1);
+    expect(ask).toHaveBeenCalledWith({ data: { complaint: null, emergency: [], answers: [], focus_report_id: REPORT } });
   });
 
   it("waits while the report is being read, then starts the questions", async () => {
@@ -134,8 +133,11 @@ describe("Answering in your own words", () => {
 });
 
 describe("Safety screen buttons", () => {
-  it("typing a concern disables 'None of these' and enables 'Continue'", () => {
+  it("opens on demand mid-check; typing a concern disables 'None of these' and enables 'Continue'", async () => {
+    ask.mockResolvedValueOnce(question("Do you get breathless on stairs?"));
     render(<SymptomChecker reportId={REPORT} />);
+    await screen.findByRole("heading", { name: "Do you get breathless on stairs?" });
+    fireEvent.click(screen.getByRole("button", { name: "Feeling very unwell right now?" }));
     const none = screen.getByRole("button", { name: "None of these" });
     expect(none).toBeEnabled();
     fireEvent.change(screen.getByRole("textbox"), { target: { value: "Weakness" } });
@@ -143,6 +145,10 @@ describe("Safety screen buttons", () => {
     expect(screen.getByRole("button", { name: "Continue" })).toBeEnabled();
     fireEvent.change(screen.getByRole("textbox"), { target: { value: "  " } });
     expect(none).toBeEnabled();
+    // Nothing urgent: back to the same question, without asking the AI again.
+    fireEvent.click(none);
+    expect(screen.getByRole("heading", { name: "Do you get breathless on stairs?" })).toBeInTheDocument();
+    expect(ask).toHaveBeenCalledTimes(1);
   });
 });
 

@@ -28,7 +28,8 @@ type State = {
   urgent: EmergencySign[];
 };
 const INITIAL: State = { phase: "intro", complaint: null, focusReportId: null, emergency: [], turns: [], done: null, urgent: [] };
-const startFor = (reportId?: string): State => reportId ? { ...INITIAL, phase: "screen", focusReportId: reportId } : INITIAL;
+// No checklist first: questions start straight from the reports. Code still checks every answer for red flags.
+const startFor = (reportId?: string): State => reportId ? { ...INITIAL, phase: "interview", focusReportId: reportId } : INITIAL;
 export const WAIT_MS = 3000;
 const STORAGE_KEY = "symptom-check-v2";
 const load = (): State | null => { try { const raw = sessionStorage.getItem(STORAGE_KEY); return raw ? JSON.parse(raw) as State : null; } catch { return null; } };
@@ -67,6 +68,10 @@ export function SymptomChecker({ fromReports = false, reportId, hasReports = tru
   // Once the new check has an answer, the old one is gone for good.
   useEffect(() => { if (previous && (state.turns.some(t => t.answer) || state.phase === "done")) { setPrevious(null); savePrev(null); } }, [state, previous]);
   useEffect(() => { if (restored) save(state); }, [state, restored]);
+  // A new check asks for its first question straight away.
+  useEffect(() => {
+    if (restored && state.phase === "interview" && state.turns.length === 0 && !loading && !error && !reportFailed) void advance(state);
+  }, [restored, state, loading, error, reportFailed]);
   // While the report is being read, ask again every few seconds; questions start once it's ready.
   useEffect(() => {
     if (state.phase !== "waiting" || loading) return;
@@ -100,7 +105,7 @@ export function SymptomChecker({ fromReports = false, reportId, hasReports = tru
   function startScreen(complaint: string | null) {
     const c = complaint?.trim().slice(0, MAX_COMPLAINT) || null;
     const flags = c ? redFlagsInText(c) : [];
-    setState({ ...INITIAL, phase: flags.length ? "urgent" : "screen", complaint: c, urgent: flags });
+    setState({ ...INITIAL, phase: flags.length ? "urgent" : "interview", complaint: c, urgent: flags });
   }
   function finishScreen(emergency: EmergencySign[], extra: string) {
     // Added to what was typed on the first screen (if anything), not in place of it.
@@ -108,6 +113,8 @@ export function SymptomChecker({ fromReports = false, reportId, hasReports = tru
     const complaint = (typed && state.complaint && !state.complaint.includes(typed) ? `${state.complaint}; ${typed}` : typed || state.complaint)?.slice(0, MAX_COMPLAINT) ?? null;
     const flags = [...new Set([...emergency, ...(complaint ? redFlagsInText(complaint) : [])])];
     if (flags.length) { setState({ ...state, complaint, emergency, phase: "urgent", urgent: flags }); return; }
+    // Opened mid-check: carry on where the patient was; anything typed is used from the next question.
+    if (state.turns.length) { setState({ ...state, complaint, emergency: [], phase: "interview" }); return; }
     void advance({ ...state, complaint, emergency: [], phase: "interview", turns: [] });
   }
   function answer(text: string, note: string) {
@@ -121,13 +128,14 @@ export function SymptomChecker({ fromReports = false, reportId, hasReports = tru
     if (state.phase === "urgent") {
       // Undo the answer that raised the flag, or return to the screen.
       const turns = state.turns.map((t, i) => i === state.turns.length - 1 ? { step: t.step } : t);
-      setState({ ...state, phase: turns.length ? "interview" : state.complaint && redFlagsInText(state.complaint).length && !state.focusReportId ? "intro" : "screen", emergency: [], urgent: [], turns, ...(turns.length ? {} : { complaint: state.focusReportId ? null : state.complaint }) });
+      setState({ ...state, phase: turns.length ? "interview" : state.focusReportId ? "interview" : "intro", emergency: [], urgent: [], turns, ...(turns.length ? {} : { complaint: state.focusReportId ? null : state.complaint }) });
       return;
     }
     const unanswer = (turns: Turn[]) => turns.map((t, i) => i === turns.length - 1 ? { step: t.step } : t);
     // From the result, or after a failed request: reopen the last question instead of dropping it.
     if (state.phase === "done" || current?.answer) { setState({ ...state, phase: "interview", done: null, turns: unanswer(state.turns) }); return; }
-    if (state.turns.length <= 1) { setState({ ...state, phase: "screen", turns: [] }); return; }
+    // Before the first question there's only the start page (a check from an upload has none: stay put).
+    if (state.turns.length <= 1) { if (!state.focusReportId) setState({ ...state, phase: "intro", turns: [] }); return; }
     setState({ ...state, turns: unanswer(state.turns.slice(0, -1)) });
   }
   function restart() { savePrev(state); setPrevious(state); clear(); setError(null); setReportFailed(false); setState(startFor(reportId)); }
@@ -139,7 +147,7 @@ export function SymptomChecker({ fromReports = false, reportId, hasReports = tru
 
   const stage = <>
     {state.phase === "intro" && <Intro fromReports={fromReports} hasReports={hasReports} onStart={startScreen} />}
-    {state.phase === "screen" && <EmergencyScreen onDone={finishScreen} onBack={state.focusReportId ? undefined : () => setState({ ...state, phase: "intro" })} loading={loading} />}
+    {state.phase === "screen" && <EmergencyScreen onDone={finishScreen} onBack={() => setState({ ...state, phase: state.turns.length || state.focusReportId ? "interview" : "intro" })} loading={loading} />}
     {state.phase === "waiting" && <Card><p role="status" className="flex items-center gap-2"><Loader2 className="size-4 animate-spin text-primary" aria-hidden />Reading your report… Your questions will start as soon as it's ready, usually within a minute.</p></Card>}
     {state.phase !== "interview" && error && <ErrorBox message={error} onRetry={retry} />}
     {reportFailed && <Card className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"><p>You can still answer questions about your symptoms without this report.</p><Button onClick={withoutReport}>Continue with symptoms only</Button></Card>}
@@ -148,6 +156,11 @@ export function SymptomChecker({ fromReports = false, reportId, hasReports = tru
     {state.phase === "interview" && <div className={`grid gap-6 ${inShell ? "" : "lg:grid-cols-[minmax(0,1fr)_300px]"}`}>
       <div className="space-y-4">
         <Progress answered={answers.length} step={current && !current.answer ? current.step : undefined} />
+        {/* The warning-sign checklist is no longer asked up front; it's one click away at any point. */}
+        <button type="button" onClick={() => setState({ ...state, phase: "screen" })} disabled={loading}
+          className="inline-flex items-center gap-1.5 text-sm font-medium text-destructive underline-offset-4 hover:underline disabled:opacity-50 print:hidden">
+          <AlertTriangle className="size-4" aria-hidden />Feeling very unwell right now?
+        </button>
         {current && !current.answer ? <QuestionCard key={state.turns.length} step={current.step} number={state.turns.length} onAnswer={answer} onBack={back} disabled={loading} />
           : loading ? <Card><p role="status" className="flex items-center gap-2 text-muted-foreground"><Loader2 className="size-4 animate-spin" aria-hidden />{answers.length ? "Thinking about your answer…" : "Reading your reports to choose the first question…"}</p></Card>
           : !error ? <Card className="flex items-center justify-between gap-3"><p>Pick up where you left off.</p><Button onClick={retry}>Continue</Button></Card> : null}
@@ -207,7 +220,7 @@ function EmergencyScreen({ onDone, onBack, loading }: { onDone: (signs: Emergenc
   const [extra, setExtra] = useState("");
   const toggle = (id: EmergencySign) => setPicked(p => p.includes(id) ? p.filter(x => x !== id) : [...p, id]);
   return <Card className="space-y-4">
-    <div><p className="text-lg font-semibold">First, a quick safety check</p><p className="text-muted-foreground">Do you have any of these right now, or did they start in the last few days?</p></div>
+    <div><p className="text-lg font-semibold">Warning signs</p><p className="text-muted-foreground">Do you have any of these right now, or did they start in the last few days?</p></div>
     <fieldset className="grid gap-2 sm:grid-cols-2"><legend className="sr-only">Warning signs</legend>
       {EMERGENCY_SIGNS.map(s => <label key={s.id} className={`flex cursor-pointer items-start gap-3 rounded-lg border p-3 ${picked.includes(s.id) ? "border-status-red-fg/40 bg-status-red-bg" : "border-border"}`}>
         <input type="checkbox" className="mt-1 size-4" checked={picked.includes(s.id)} onChange={() => toggle(s.id)} /><span>{s.label}</span>

@@ -60,8 +60,7 @@ describe("Symptom check after an upload, full-screen", () => {
     ask.mockResolvedValueOnce({ ok: true, step: { kind: "question", text: "Do you get breathless on stairs?", why_asking: "", answer_type: "yes_no", options: ["Yes", "No"], working_causes: [], about: null, agenda_index: null, agenda_total: 0 } });
     render(<SymptomChecker reportId={REPORT} immersive />);
     const dialog = screen.getByRole("dialog", { name: "Symptom check" });
-    fireEvent.click(within(dialog).getByRole("button", { name: "None of these" }));
-    expect(await screen.findByRole("heading", { name: "Do you get breathless on stairs?" })).toBeInTheDocument();
+    expect(await within(dialog).findByRole("heading", { name: "Do you get breathless on stairs?" })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Close (your answers are kept)" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(screen.getByRole("heading", { name: "Do you get breathless on stairs?" })).toBeInTheDocument();
