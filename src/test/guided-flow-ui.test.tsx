@@ -66,7 +66,11 @@ describe("Symptom check after an upload", () => {
     expect(within(glance).getByText(/10.4 g\/dL/)).toBeInTheDocument();
     expect(within(glance).getByText("Below range")).toBeInTheDocument();
     expect(within(glance).getByText("Low haemoglobin fits with your breathlessness on stairs.")).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "Tests that would settle it" })).toBeInTheDocument();
+    // Causes and tests live on the Insights page, not here.
+    expect(screen.queryByRole("heading", { name: "Likely causes" })).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Tests that would settle it" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "See health picture" })).toBeNull();
+    expect(screen.getByRole("link", { name: /Go to Insights/ })).toHaveAttribute("href", "/insights");
   });
 });
 

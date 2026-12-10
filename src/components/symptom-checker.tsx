@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
-import { AlertTriangle, ArrowDown, ArrowLeft, ArrowUp, ClipboardList, FileText, FlaskConical, Info, Loader2, Minus, Phone, Printer, RotateCcw, Sparkles, Stethoscope, Upload } from "lucide-react";
+import { AlertTriangle, ArrowDown, ArrowLeft, ArrowRight, ArrowUp, ClipboardList, FileText, FlaskConical, Info, Loader2, Minus, Phone, Printer, RotateCcw, Sparkles, Stethoscope, Upload } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { nextQuestion } from "@/lib/symptom-checker.functions";
@@ -162,7 +162,7 @@ export function SymptomChecker({ fromReports = false, reportId, hasReports = tru
     {state.phase !== "done" && stage}
     {inShell === false && immersive && state.phase !== "done" && <Button variant="outline" onClick={() => setInShell(true)} className="print:hidden">Back to full screen</Button>}
 
-    {state.phase === "done" && state.done && <Result step={state.done} answers={answers} complaint={state.complaint} onBack={back} about={about} />}
+    {state.phase === "done" && state.done && <Result step={state.done} answers={answers} complaint={state.complaint} onBack={back} about={about} hasReports={hasReports || !!state.focusReportId} />}
     <p className="border-t border-border pt-4 text-sm text-muted-foreground">This check suggests likely causes to discuss with a doctor. It is not a diagnosis and does not replace an examination. If you feel very unwell, seek urgent care.</p>
   </div>;
 }
@@ -294,14 +294,15 @@ function ErrorBox({ message, onRetry, onBack }: { message: string; onRetry: () =
 const DIRECTION_LABEL: Record<FocusItem["direction"], string> = { low: "Below range", high: "Above range", abnormal: "Reported as abnormal" };
 
 /** The combined analysis: report values (from code) read together with the patient's answers. */
-function Result({ step, answers, complaint, onBack, about }: { step: DoneStep; answers: InterviewAnswer[]; complaint: string | null; onBack: () => void; about: ReturnType<typeof profileLines> }) {
+function Result({ step, answers, complaint, onBack, about, hasReports }: { step: DoneStep; answers: InterviewAnswer[]; complaint: string | null; onBack: () => void; about: ReturnType<typeof profileLines>; hasReports: boolean }) {
   const r = step.result;
   const focus = step.focus;
   const symptomsOnly = !focus;
   const unmatched = focus ? r.value_insights.filter(v => !focus.abnormal.some(f => insightFor(f, [v]))) : [];
 
-  const tests = r.tests_to_upload.length > 0 && <section className="space-y-3"><h2 className="flex items-center gap-2 text-xl font-semibold"><FlaskConical className="size-5 text-primary" aria-hidden />{symptomsOnly ? "Tests to get done" : "Tests that would settle it"}</h2>
-    {symptomsOnly && <p className="text-sm text-muted-foreground">These tests would help find the cause. Get them done and upload the reports here for a fuller analysis.</p>}
+  // With no reports there is no Insights page to send people to, so a symptoms-only check lists the tests to get here.
+  const tests = symptomsOnly && !hasReports && r.tests_to_upload.length > 0 && <section className="space-y-3"><h2 className="flex items-center gap-2 text-xl font-semibold"><FlaskConical className="size-5 text-primary" aria-hidden />Tests to get done</h2>
+    {<p className="text-sm text-muted-foreground">These tests would help find the cause. Get them done and upload the reports here for a fuller analysis.</p>}
     <TestPanelList tests={r.tests_to_upload} /></section>;
 
   return <div className="space-y-6">
@@ -312,7 +313,7 @@ function Result({ step, answers, complaint, onBack, about }: { step: DoneStep; a
     </Card>
     {about.length > 0 && <AboutYou lines={about} />}
 
-    {symptomsOnly && tests}
+    {tests}
 
     {focus && <section className="space-y-3" aria-labelledby="glance">
       <div className="flex flex-wrap items-end justify-between gap-2"><div><h2 id="glance" className="text-xl font-semibold">Your report at a glance</h2><p className="text-sm text-muted-foreground">{focus.label}{focus.date ? ` · ${new Date(`${focus.date}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" })}` : ""}</p></div>
@@ -328,15 +329,13 @@ function Result({ step, answers, complaint, onBack, about }: { step: DoneStep; a
       {unmatched.length > 0 && <ul className="list-disc space-y-1 pl-5 text-muted-foreground">{unmatched.map(v => <li key={v.item}><span className="font-medium text-foreground">{v.item}: </span>{v.meaning}</li>)}</ul>}
     </section>}
 
-    {r.likely_causes.length > 0 && <section className="space-y-3"><h2 className="text-xl font-semibold">Likely causes</h2><p className="text-sm text-muted-foreground">Ranked from your answers{symptomsOnly ? "" : " and your reports"}. A doctor must confirm any cause.</p>
-      <ol className="space-y-3">{r.likely_causes.map((c, i) => <li key={c.title}><Card className="space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2"><p className="text-lg font-semibold"><span className="mr-2 text-muted-foreground">{i + 1}.</span>{c.title}</p><span className="rounded-full border border-border bg-muted px-2.5 py-0.5 text-sm font-medium">{STRENGTH_LABEL[c.strength]}</span></div>
-        <div className="grid gap-4 md:grid-cols-2"><div><p className="font-medium">Points toward it</p><ul className="mt-1 list-disc space-y-1 pl-5 text-muted-foreground">{c.evidence_for.map(e => <li key={e}>{e}</li>)}</ul></div>
-          {c.evidence_against.length > 0 && <div><p className="font-medium">Points away from it</p><ul className="mt-1 list-disc space-y-1 pl-5 text-muted-foreground">{c.evidence_against.map(e => <li key={e}>{e}</li>)}</ul></div>}</div>
-        {c.what_would_confirm && <p><span className="font-medium">What would confirm it: </span><span className="text-muted-foreground">{c.what_would_confirm}</span></p>}
-      </Card></li>)}</ol></section>}
-
-    {!symptomsOnly && tests}
+    {hasReports && <Card className="flex flex-col gap-3 border-primary/40 sm:flex-row sm:items-center sm:justify-between print:hidden">
+      <div className="flex items-start gap-3"><Sparkles className="mt-0.5 size-5 shrink-0 text-primary" aria-hidden /><div>
+        <p className="font-semibold">Want the bigger picture?</p>
+        <p className="text-muted-foreground">Likely causes and the tests that would settle them, across all your reports, are on the Insights page.</p>
+      </div></div>
+      <Button asChild><Link to="/insights">Go to Insights<ArrowRight aria-hidden /></Link></Button>
+    </Card>}
 
     <div className="grid gap-4 md:grid-cols-2">
       {r.specialist_to_consider && <Card><p className="mb-1 flex items-center gap-2 font-semibold"><Stethoscope className="size-5 text-primary" aria-hidden />Who to see</p><p>{r.specialist_to_consider}</p></Card>}
@@ -345,7 +344,6 @@ function Result({ step, answers, complaint, onBack, about }: { step: DoneStep; a
     <AnswerList answers={answers} />
     <div className="flex flex-wrap gap-2 print:hidden">
       <Button variant="outline" onClick={() => window.print()}><Printer aria-hidden />Print or save as PDF</Button>
-      {!symptomsOnly && <Button asChild variant="outline"><Link to="/insights">See health picture</Link></Button>}
       <Button variant="ghost" onClick={onBack}><ArrowLeft aria-hidden />Change my last answer</Button>
     </div>
     <p className="text-sm text-muted-foreground">This analysis isn't saved yet. Use “Print or save as PDF” to keep a copy for your doctor.</p>
