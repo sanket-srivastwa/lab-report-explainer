@@ -4,7 +4,9 @@ import { supabase } from "@/integrations/supabase/client";
 import { displayName } from "@/lib/profile";
 import { readProfile } from "@/lib/patient-profile";
 import { HealthProfileForm } from "@/components/about-you-form";
-import { useRouter } from "@tanstack/react-router";
+import { useNavigate, useRouter } from "@tanstack/react-router";
+import { useQueryClient } from "@tanstack/react-query";
+import { DeleteAccount } from "@/components/delete-account";
 
 export const Route = createFileRoute("/_authenticated/profile")({
   head: () => ({
@@ -29,6 +31,8 @@ export const Route = createFileRoute("/_authenticated/profile")({
 function ProfilePage() {
   const { user } = Route.useRouteContext();
   const router = useRouter();
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
   return (
     <div className="space-y-10">
       <ProfileForm
@@ -55,6 +59,14 @@ function ProfilePage() {
           }}
         />
       </section>
+      <DeleteAccount email={user.email ?? ""} onDeleted={async () => {
+        // The login no longer exists: forget everything kept in this browser, then go to the sign-in page.
+        await queryClient.cancelQueries();
+        queryClient.clear();
+        try { sessionStorage.clear(); } catch { /* ignore */ }
+        await supabase.auth.signOut({ scope: "local" });
+        await navigate({ to: "/auth", replace: true });
+      }} />
     </div>
   );
 }

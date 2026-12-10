@@ -1,6 +1,7 @@
 import { createFileRoute, Link, Outlet, redirect, useNavigate } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { AccountMenu } from "@/components/account-menu";
+import { ThemeSwitch } from "@/components/theme-switch";
 import { LogoMark } from "@/components/logo";
 import { MAIN_NAV } from "@/lib/nav";
 import { profileComplete } from "@/lib/patient-profile";
@@ -40,7 +41,7 @@ function AppLayout() {
             <LogoMark className="size-8" />
             <span className="truncate">AI Lab Report Explainer</span>
           </Link>
-          <AccountMenu user={user} onLogout={handleSignOut} />
+          <div className="flex items-center gap-2"><ThemeSwitch /><AccountMenu user={user} onLogout={handleSignOut} /></div>
         </div>
         <nav aria-label="Main" className="mx-auto flex max-w-4xl gap-1 overflow-x-auto px-4 pb-2 text-base">
           {MAIN_NAV.map(({ to, label }) => (
