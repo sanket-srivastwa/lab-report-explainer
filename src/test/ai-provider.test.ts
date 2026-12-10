@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
-import { aiErrorMessage, AiError, aiSupportsPdf, generateJson, modelFor, parseModelJson, resetAiState } from "@/lib/ai.server";
+import { aiErrorMessage, AiError, aiSupportsPdf, cooldownFor, generateJson, LONG_COOLDOWN_MS, modelFor, parseModelJson, resetAiState } from "@/lib/ai.server";
 
 // The key table, as the server-only Supabase client would return it.
 let dbResult: { data: unknown[] | null; error: unknown } = { data: [], error: null };
@@ -149,3 +149,72 @@ describe("requests", () => {
 });
 
 describe("parseModelJson", () => { it("strips code fences", () => { expect(parseModelJson('```json\n{"a":1}\n```')).toEqual({ a: 1 }); }); });
+
+describe("broken keys step aside", () => {
+  const keyOf = (call: unknown[]) => String(((call[1] as RequestInit).headers as Record<string, string>)["x-goog-api-key"]);
+  const twoGeminiKeys = () => { dbResult = { data: [{ provider: "gemini", label: "study", api_key: "A", enabled: true }, { provider: "gemini", label: "main", api_key: "B", enabled: true }], error: null }; };
+
+  it("a key whose model is not found (404) is not tried first on the next request", async () => {
+    twoGeminiKeys();
+    fetchMock.mockImplementation(async (_url: string, init: RequestInit) => (init.headers as Record<string, string>)["x-goog-api-key"] === "A" ? reply({ error: { message: "models/x is not found" } }, 404) : reply(geminiBody(GOOD)));
+    await generateJson(opts);
+    await generateJson(opts);
+    await generateJson(opts);
+    expect(fetchMock.mock.calls.map(keyOf)).toEqual(["A", "B", "B", "B"]);
+  });
+
+  it("parallel requests skip a key another request just found broken", async () => {
+    twoGeminiKeys();
+    let release!: () => void;
+    const gate = new Promise<void>(r => { release = r; });
+    fetchMock.mockImplementation(async (_url: string, init: RequestInit) => {
+      if ((init.headers as Record<string, string>)["x-goog-api-key"] === "A") return reply({ error: { message: "not found" } }, 404);
+      await gate; return reply(geminiBody(GOOD));
+    });
+    const first = generateJson(opts);
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2)); // A failed, B pending
+    const second = generateJson(opts);
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(3));
+    release();
+    await Promise.all([first, second]);
+    expect(fetchMock.mock.calls.map(keyOf)).toEqual(["A", "B", "B"]);
+  });
+
+  it("outages cool down longer each time, capped; missing models and bad keys sit out an hour", () => {
+    const outage = new AiError("http", "x", 503);
+    expect([1, 2, 3, 9].map(n => cooldownFor(outage, n))).toEqual([30_000, 60_000, 120_000, 300_000]);
+    expect(cooldownFor(new AiError("model_unavailable", "x", 404), 1)).toBe(LONG_COOLDOWN_MS);
+    expect(cooldownFor(new AiError("bad_response", "x"), 1)).toBe(0);
+  });
+
+  it("logs the model and reason, never the key", async () => {
+    twoGeminiKeys();
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    fetchMock.mockResolvedValueOnce(reply({ error: { message: "models/gemini-2.5-flash is not found for API version v1beta" } }, 404)).mockResolvedValueOnce(reply(geminiBody(GOOD)));
+    await generateJson(opts);
+    const logged = JSON.stringify(warn.mock.calls);
+    expect(logged).toContain("gemini-flash-lite-latest");
+    expect(logged).toContain("model_unavailable");
+    expect(logged).toContain("is not found");
+    expect(logged).not.toMatch(/"A"/);
+  });
+});
+
+describe("models per key", () => {
+  it("uses the key's own model for that job, else the environment, else the default", async () => {
+    dbResult = { data: [{ provider: "gemini", label: "a", api_key: "A", enabled: true, model_explain: " gemini-2.0-flash ", model_extract: "" }], error: null };
+    fetchMock.mockImplementation(async () => reply(geminiBody(GOOD)));
+    await generateJson(opts);
+    expect(urlOf(fetchMock.mock.calls[0]!)).toContain("/models/gemini-2.0-flash:generateContent");
+    await generateJson({ ...opts, role: "extract" });
+    expect(urlOf(fetchMock.mock.calls[1]!)).toContain("/models/gemini-flash-latest:generateContent");
+    expect(modelFor("explain", "groq", { models: {} })).toBe("openai/gpt-oss-20b");
+    expect(modelFor("explain", "groq", { models: { explain: "llama-x" } })).toBe("llama-x");
+  });
+  it("still works when the table has no model columns yet", async () => {
+    dbResult = { data: [{ provider: "groq", label: "a", api_key: "A", enabled: true }], error: null };
+    fetchMock.mockResolvedValueOnce(reply(groqBody(GOOD)));
+    await generateJson(opts);
+    expect(JSON.parse(String((fetchMock.mock.calls[0]![1] as RequestInit).body)).model).toBe("openai/gpt-oss-20b");
+  });
+});

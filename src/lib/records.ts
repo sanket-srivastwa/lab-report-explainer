@@ -8,6 +8,13 @@ export const RECORD_TYPE_LABEL: Record<RecordType, string> = {
   imaging: "Imaging",
   other: "Other",
 };
+/** Longer wording for the upload picker, so people know where endoscopy and biopsy reports go. */
+export const RECORD_TYPE_OPTION: Record<RecordType, string> = {
+  lab_report: "Lab report (blood, urine…)",
+  prescription: "Prescription",
+  imaging: "Imaging (X-ray, MRI, CT, ultrasound)",
+  other: "Other (endoscopy, biopsy, discharge summary…)",
+};
 export function normalizeRecordType(t: string | null | undefined): RecordType {
   return (RECORD_TYPES as readonly string[]).includes(t ?? "") ? (t as RecordType) : "lab_report";
 }

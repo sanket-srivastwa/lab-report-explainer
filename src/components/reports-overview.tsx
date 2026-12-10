@@ -1,8 +1,10 @@
 import type { ReactNode } from "react";
-import { FileText, Upload, ArrowLeft, ArrowRight, ArrowDown, ArrowUp, CheckCircle2, Loader2, AlertCircle, Clock, ScanLine, ChevronRight, Lightbulb } from "lucide-react";
+import { Upload, ArrowLeft, ArrowRight, ArrowDown, ArrowUp, CheckCircle2, Loader2, AlertCircle, Clock, ScanLine, ChevronRight, Lightbulb } from "lucide-react";
 import { Link } from "@tanstack/react-router";
 import { Button } from "@/components/ui/button";
+import { GetStarted } from "@/components/get-started";
 import { DeleteReportButton } from "@/components/delete-report-button";
+import { isStuck, ResumeButton } from "@/components/report-fixes";
 import { STATUS_ICON } from "@/components/status-badge";
 import { TrendCell } from "@/components/report-details-presentation";
 import { buildParameters, fullDate, type TrendRow } from "@/lib/trends-presentation";
@@ -48,13 +50,16 @@ export function ReportsOverview({ reports, rows, requested, onSelect, renderDeta
     return (parameters.find(p => p.key === key)?.points ?? []).filter(p => p.unit === r.unit && p.value_numeric != null).map(p => p.value_numeric as number);
   };
 
+  // First-time users (no uploads at all) choose between uploading a report and checking symptoms.
+  if (!reports.length) return <GetStarted />;
+
   return <div className="min-w-0 space-y-10">
     <header className="flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
       <div className="min-w-0"><h1 className="text-3xl font-semibold tracking-tight">My reports</h1>{latest && <p className="mt-1 text-muted-foreground">Latest report: {dateLabel(latest)}</p>}</div>
       <Button asChild size="lg" className="h-14 w-full rounded-xl px-8 text-lg shadow-card sm:w-auto"><Link to="/upload"><Upload className="size-5" aria-hidden />Upload report</Link></Button>
     </header>
 
-    {!reports.length ? <div className="rounded-2xl border border-border bg-card py-14 text-center shadow-card"><FileText className="mx-auto size-10 text-muted-foreground" aria-hidden /><p className="mt-4 font-medium">No reports yet</p><p className="mt-2 text-muted-foreground">Your uploaded reports will appear here.</p></div> : selected ? <>
+    {selected ? <>
       <Button variant="link" className="h-auto px-0 text-base" onClick={() => onSelect("")}><ArrowLeft aria-hidden />Back to reports</Button>
       {renderDetails(selected)}
     </> : <>
@@ -88,7 +93,7 @@ export function ReportsOverview({ reports, rows, requested, onSelect, renderDeta
       <section aria-labelledby="your-reports" className="space-y-4"><h2 id="your-reports" className="text-xl font-semibold">Your reports</h2>
         <ul className="space-y-2">{ordered.map(report => <li key={report.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-xl border border-border bg-card px-4 py-3 sm:flex sm:justify-between">
           <div className="min-w-0"><p className="font-medium">{dateLabel(report)}</p><p className="truncate text-sm text-muted-foreground">{report.title || report.lab_name || RECORD_TYPE_LABEL[normalizeRecordType(report.record_type)]}</p>{normalizeRecordType(report.record_type) !== "lab_report" && <p className="text-sm text-muted-foreground">{RECORD_TYPE_LABEL[normalizeRecordType(report.record_type)]}</p>}</div>
-          <div className="flex shrink-0 items-center gap-3"><ReportStatus status={report.status} />{normalizeRecordType(report.record_type) === "lab_report" ? <Button variant="outline" size="sm" onClick={() => onSelect(report.id)} aria-label={`Open ${report.title || report.lab_name || "Lab report"} ${dateLabel(report)}`}>Open</Button> : <Button asChild variant="outline" size="sm"><Link to="/records/$recordId" params={{ recordId: report.id }}>Open</Link></Button>}<DeleteReportButton id={report.id} name={report.title || report.lab_name || "report"} onDeleted={() => { if (requested === report.id) onSelect(""); }} /></div>
+          <div className="flex shrink-0 items-center gap-3"><ReportStatus status={report.status} />{isStuck(report) && <ResumeButton id={report.id} status={report.status} />}{normalizeRecordType(report.record_type) === "lab_report" ? <Button variant="outline" size="sm" onClick={() => onSelect(report.id)} aria-label={`Open ${report.title || report.lab_name || "Lab report"} ${dateLabel(report)}`}>Open</Button> : <Button asChild variant="outline" size="sm"><Link to="/records/$recordId" params={{ recordId: report.id }}>Open</Link></Button>}<DeleteReportButton id={report.id} name={report.title || report.lab_name || "report"} onDeleted={() => { if (requested === report.id) onSelect(""); }} /></div>
         </li>)}</ul>
       </section>
     </>}

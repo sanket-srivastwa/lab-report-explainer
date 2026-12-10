@@ -10,6 +10,15 @@ import { reportQuery } from "@/lib/report-queries";
 import { insightReports, type InsightSection } from "@/lib/insights-presentation";
 import { reportDate, type ReportEntry } from "@/lib/reports-overview";
 
+/** Switch between the cross-report health picture and single-report insights. */
+export function InsightsViewTabs({ active }: { active: "all" | "report" }) {
+  const base = "inline-flex h-9 shrink-0 items-center rounded-md px-3 text-sm font-medium transition-colors";
+  const on = "bg-primary text-primary-foreground", off = "text-foreground hover:bg-background";
+  return <nav aria-label="Insights view" className="flex w-fit max-w-full gap-1 overflow-x-auto rounded-lg bg-muted p-1 print:hidden">
+    <Link to="/insights" aria-current={active === "all" ? "page" : undefined} className={`${base} ${active === "all" ? on : off}`}>Across all reports</Link>
+    <Link to="/insights" search={{ view: "report" }} aria-current={active === "report" ? "page" : undefined} className={`${base} ${active === "report" ? on : off}`}>By report</Link>
+  </nav>;
+}
 export function InsightsNotFound() {
   return <div className="space-y-4"><h1 className="text-3xl font-semibold">Report not found</h1><Button asChild variant="outline"><Link to="/insights"><ArrowLeft aria-hidden />Back to Insights</Link></Button></div>;
 }

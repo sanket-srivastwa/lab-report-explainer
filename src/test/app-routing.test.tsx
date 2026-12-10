@@ -25,7 +25,7 @@ describe("App routing", () => {
   it("keeps a page for every main navigation tab", () => {
     const router = createRouter({ routeTree, context: { queryClient: new QueryClient() } });
 
-    expect(MAIN_NAV.map((entry) => entry.label)).toEqual(["My reports", "Trends", "Insights"]);
+    expect(MAIN_NAV.map((entry) => entry.label)).toEqual(["My reports", "Trends", "Insights", "Symptom check"]);
     for (const { to } of MAIN_NAV) {
       expect(router.matchRoutes(to).at(-1)?.routeId).not.toBe(rootRouteId);
     }

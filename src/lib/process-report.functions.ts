@@ -18,8 +18,9 @@ export const processReport = createServerFn({ method: "POST" })
       return { ok: false, status: 403, error: "You do not have access to this report." };
     }
     if (report.record_type !== "lab_report") return { ok: false, status: 400, error: "Only lab reports can be analysed." };
+    { const { takeQuota } = await import("@/lib/usage.server"); const q = await takeQuota(userId, "read"); if (!q.ok) return { ok: false, status: 429, error: q.error }; }
     if (report.status === "done" || report.status === "processing") return { ok: true, message: "This report is already analysed or being processed." };
-    const { data: claimed, error: claimError } = await supabase.from("reports").update({ status: "processing", summary: { progress: "reading" } })
+    const { data: claimed, error: claimError } = await supabase.from("reports").update({ status: "processing", summary: { progress: "reading", started_at: new Date().toISOString() } })
       .eq("id", report.id).in("status", ["uploaded", "failed"]).select("id").maybeSingle();
     if (claimError || !claimed) return { ok: false, status: 409, error: "This report could not be started. Refresh and try again." };
     const { stageTimer, extractReport, explainBatch, loadKnowledge, saveKnowledge } = await import("@/lib/report-pipeline.server");
@@ -51,9 +52,12 @@ export const processReport = createServerFn({ method: "POST" })
         }
         throw error;
       }
-      if (extracted.pageCount > 25) throw new Error("Too many pages");
       await supabase.from("reports").update({ summary: { progress: "checking" } }).eq("id", report.id);
-      const date = report.report_date ?? (extracted.report_date && /^\d{4}-\d{2}-\d{2}$/.test(extracted.report_date) && !Number.isNaN(Date.parse(extracted.report_date)) ? extracted.report_date : null);
+      // Dates in the future, before 1950 or before the patient's birth are dropped (they'd misorder trends).
+      const { safeReportDate } = await import("@/lib/report-date");
+      const { birthDate } = await import("@/lib/health-data.server");
+      const dob = await birthDate(supabase);
+      const date = safeReportDate(report.report_date, { dob }) ?? safeReportDate(extracted.report_date, { dob });
       const previous: import("@/lib/report-analysis").PreviousResult[] = [];
       if (date) await timer.time("history_read", async () => {
         for (let offset = 0; ; offset += 100) {
@@ -121,11 +125,12 @@ export const explainResult = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d) => z.object({ result_id: z.string().uuid() }).parse(d))
   .handler(async ({ data, context }): Promise<{ ok: boolean }> => {
-    const { supabase } = context;
+    const { supabase, userId } = context;
     const { data: row, error } = await supabase.from("results")
       .select("id, test_key, test_name, value_raw, unit, ref_low, ref_high, status, explanation").eq("id", data.result_id).maybeSingle();
     if (error || !row) return { ok: false };
     if (Object.keys(asObject(row.explanation)).length) return { ok: true };
+    { const { takeQuota } = await import("@/lib/usage.server"); if (!(await takeQuota(userId, "explain")).ok) return { ok: false }; }
     try {
       const { stageTimer, explainBatch, loadKnowledge, saveKnowledge } = await import("@/lib/report-pipeline.server");
       const { supabaseAdmin } = await import("@/integrations/supabase/client.server");

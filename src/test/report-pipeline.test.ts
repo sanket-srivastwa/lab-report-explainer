@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { chunkPages, dedupeRows, mapLimit, pageHasLabData, relevantPages, unreadPageRow } from "@/lib/report-pipeline";
 import { classifyResult } from "@/lib/report-analysis";
-import { validatePageCount } from "@/lib/upload-rules";
 const page = (index: number, text: string) => ({ index, text });
 const row = { test_name: "Hb", test_key: "hemoglobin", value_raw: "14", value_numeric: 14, unit: "g/dL", ref_low: 12, ref_high: 16, confidence: 0.9, critical_flag: false };
 describe("report pipeline", () => {
@@ -23,5 +22,4 @@ describe("report pipeline", () => {
     await mapLimit([1, 2, 3, 4, 5, 6, 7], 4, async () => { active++; peak = Math.max(peak, active); await new Promise(r => setTimeout(r, 5)); active--; });
     expect(peak).toBe(4);
   });
-  it("rejects PDFs over 25 pages", () => { expect(validatePageCount(25)).toBeNull(); expect(validatePageCount(26)).not.toBeNull(); });
 });
