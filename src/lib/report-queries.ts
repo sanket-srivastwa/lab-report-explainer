@@ -1,6 +1,7 @@
 import { queryOptions } from "@tanstack/react-query";
 import { notFound } from "@tanstack/react-router";
 import { supabase } from "@/integrations/supabase/client";
+import { usableRows } from "@/lib/value-safety";
 
 export const reportQuery = (id: string) =>
   queryOptions({
@@ -39,7 +40,7 @@ export const historyQuery = queryOptions({
       .select("test_key, test_name, value_numeric, unit, reports!inner(report_date, created_at)")
       .not("value_numeric", "is", null);
     if (error) throw new Error("Could not load result history.");
-    return data;
+    return usableRows(data);
   },
 });
 

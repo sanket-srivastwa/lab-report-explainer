@@ -14,6 +14,7 @@ import { ACCEPT, checkSelection, ConvertError, groupIntoReports, kindOf, MAX_REP
 import { detectRecord, setRecordType } from "@/lib/detect-record.functions";
 import { TYPE_NAME, type Detection } from "@/lib/detect-record";
 import { normalizeRecordType, RECORD_TYPES, type RecordType } from "@/lib/records";
+import { deleteReport } from "@/lib/delete-report";
 
 export const Route = createFileRoute("/_authenticated/upload")({
   head: () => ({
@@ -160,6 +161,7 @@ function UploadPage() {
     const failed: string[] = [];
     const removed: string[] = [];
     const removedKeys = new Set<string>();
+    let limited: string | null = null;
     for (const [n, item] of toUpload.entries()) {
       const of = toUpload.length > 1 ? ` (${n + 1} of ${toUpload.length})` : "";
       try {
@@ -174,6 +176,8 @@ function UploadPage() {
         const r = await detect({ data: { report_id: report.id, label: item.label } }).catch(() => null);
         // Someone else's report: the server has already deleted it.
         if (r && !r.ok && "discarded" in r) { removed.push(r.error); removedKeys.add(item.key); continue; }
+        // Daily limit reached: don't leave an unread report behind, and stop here.
+        if (r && !r.ok && "limited" in r && r.limited) { await deleteReport(report.id).catch(() => undefined); limited = r.error; break; }
         if (r?.ok && r.confident) start(report.id, path, r.detection.type, r.detection.description, item.title.trim() || item.label);
         else unsure.push({ id: report.id, path, label: item.title.trim() || item.label, detection: r?.ok ? r.detection : null });
       } catch {
@@ -186,7 +190,8 @@ function UploadPage() {
       setFiles(f => f.filter(x => !gone.has(fileKey(x))));
       setItems(list => list.filter(i => !removedKeys.has(i.key)));
     }
-    if (failed.length) setError(`${failed.join(", ")} couldn't be uploaded. Please try ${failed.length === 1 ? "it" : "them"} again.`);
+    if (limited) setError(limited + (doneSoFar.current.length ? " The reports before it were uploaded." : ""));
+    else if (failed.length) setError(`${failed.join(", ")} couldn't be uploaded. Please try ${failed.length === 1 ? "it" : "them"} again.`);
     if (unsure.length) { setPending(unsure); setPhase("confirm"); setStatus(null); return; }
     if (doneSoFar.current.length) finish(); else { setPhase(items.length > removedKeys.size ? "ready" : "idle"); setStatus(null); }
   }

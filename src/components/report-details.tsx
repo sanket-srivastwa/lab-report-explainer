@@ -15,6 +15,7 @@ import {
 } from "@/lib/result-status";
 
 import { parseInsights } from "@/lib/insights";
+import { ValueAlerts } from "@/components/value-alerts";
 import { reportQuery, resultsQuery, historyQuery } from "@/lib/report-queries";
 
 type Filter = "all" | ResultStatus;
@@ -163,6 +164,8 @@ export function ReportDetails({ reportId, filterValue, onFilterChange, inline = 
           Report date: {report.report_date ? new Date(report.report_date).toLocaleDateString(undefined, { dateStyle: "medium" }) : "—"}
         </p>
       </div>
+
+      {report.status === "done" && <ValueAlerts results={results} />}
 
       <ComparisonOverview results={results} onShowAll={() => {
         setPanelReset(value => value + 1);

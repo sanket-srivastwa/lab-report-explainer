@@ -6,7 +6,8 @@ import { findDoctorsSchema, type FindDoctorsResult } from "@/lib/doctors";
 export const findDoctors = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d) => findDoctorsSchema.parse(d))
-  .handler(async ({ data }): Promise<FindDoctorsResult> => {
+  .handler(async ({ data, context }): Promise<FindDoctorsResult> => {
+    { const { takeQuota } = await import("@/lib/usage.server"); const q = await takeQuota(context.userId, "doctors"); if (!q.ok) return { ok: false, error: q.error }; }
     const { searchDoctors } = await import("@/lib/doctors.server");
     try {
       return await searchDoctors(data);

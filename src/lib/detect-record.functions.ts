@@ -11,7 +11,7 @@ import { checkSamePerson, mismatchText, nameTokens, readReportNames, REPORT_NAME
 
 export type DetectResult =
   | { ok: true; detection: Omit<Detection, "patient">; confident: boolean }
-  | { ok: false; error: string }
+  | { ok: false; error: string; limited?: true }
   /** The report is someone else's: it has been deleted (row and file). */
   | { ok: false; error: string; mismatch: Mismatch; discarded: true };
 
@@ -50,6 +50,7 @@ export const detectRecord = createServerFn({ method: "POST" })
     const { supabase, userId } = context;
     const { data: report } = await supabase.from("reports").select("id, user_id, file_path, status").eq("id", data.report_id).maybeSingle();
     if (!report || report.user_id !== userId || !report.file_path?.startsWith(`${userId}/`)) return { ok: false, error: "You do not have access to this report." };
+    { const { takeQuota } = await import("@/lib/usage.server"); const q = await takeQuota(userId, "detect"); if (!q.ok) return { ok: false, error: q.error, limited: true }; }
     try {
       const { data: file, error } = await supabase.storage.from("reports").download(report.file_path);
       if (error || !file) throw new Error("download failed");

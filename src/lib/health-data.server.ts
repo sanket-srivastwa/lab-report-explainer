@@ -2,6 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/integrations/supabase/types";
 import { parseRecord, RECORD_KIND_LABEL, recordEvents, type RecordEvent } from "@/lib/clinical-records";
 import { directionOf } from "@/lib/longitudinal";
+import { checkValue, usableRows } from "@/lib/value-safety";
 import type { FocusItem, FocusSummary } from "@/lib/symptom-checker";
 import type { TrendRow } from "@/lib/trends-presentation";
 
@@ -14,7 +15,7 @@ export async function loadHealthData(supabase: SupabaseClient<Database>, userId:
       .eq("reports.user_id", userId).eq("reports.status", "done")
       .order("id").range(offset, offset + 999);
     if (error) throw new Error("Could not load your results.");
-    rows.push(...data.map(({ reports, ...r }) => ({ ...r, reports: { report_date: reports.report_date, created_at: reports.created_at } })));
+    rows.push(...usableRows(data.map(({ reports, ...r }) => ({ ...r, reports: { report_date: reports.report_date, created_at: reports.created_at } }))));
     if (data.length < 1000) break;
   }
   const { data: records, error } = await supabase.from("reports").select("id, report_date, created_at, summary")
@@ -39,8 +40,10 @@ export async function loadFocusReport(supabase: SupabaseClient<Database>, userId
   if (isLab) {
     const { data: results } = await supabase.from("results").select("test_name, test_key, value_raw, value_numeric, unit, ref_low, ref_high, status").eq("report_id", id);
     for (const r of results ?? []) {
+      const safety = checkValue(r);
+      if (safety.implausible) continue;
       const d = directionOf(r);
-      const critical = r.status === "red";
+      const critical = r.status === "red" || !!safety.critical;
       if (d !== "low" && d !== "high" && !critical) continue;
       abnormal.push({ item: r.test_name || r.test_key || "Result", value: r.value_raw ?? (r.value_numeric == null ? null : String(r.value_numeric)), unit: r.unit, range: rangeText(r.ref_low, r.ref_high), direction: d === "low" || d === "high" ? d : "abnormal", critical });
     }

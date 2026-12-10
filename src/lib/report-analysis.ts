@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { checkValue } from "@/lib/value-safety";
 
 /** Compact extraction contract: only the fields status and trend rules need (explanations are generated separately). */
 export const extractedReportSchema = z.object({
@@ -16,6 +17,11 @@ export function rangeDistance(value: number, low: number | null, high: number | 
   return Math.max(low == null ? 0 : low - value, high == null ? 0 : value - high, 0);
 }
 export function classifyResult(row: ExtractedResult) {
+  const safety = checkValue(row);
+  // A value no person could have in that unit was misread: never shown as a normal or abnormal result.
+  if (safety.implausible) return "needs_review";
+  // Urgent by code limits, even when the lab didn't mark it.
+  if (safety.critical && row.value_numeric != null) return "red";
   if (row.confidence < 0.85 || row.value_numeric == null || (row.ref_low == null && row.ref_high == null) || (row.ref_low != null && row.ref_high != null && row.ref_low > row.ref_high)) return "needs_review";
   if (row.critical_flag) return "red";
   return rangeDistance(row.value_numeric, row.ref_low, row.ref_high) === 0 ? "green" : "yellow";

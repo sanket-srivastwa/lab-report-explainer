@@ -41,6 +41,7 @@ export const nextQuestion = createServerFn({ method: "POST" })
       return { ok: false, error: e instanceof Error ? e.message : "Could not load your reports." };
     }
     if (!reports && !focus && !data.complaint) return { ok: false, error: "Tell us what's bothering you, or upload a report first." };
+    { const { takeQuota } = await import("@/lib/usage.server"); const q = await takeQuota(userId, "question"); if (!q.ok) return { ok: false, error: q.error }; }
     const cap = maxQuestions(agenda.length);
     const target = currentTarget(agenda, data.answers);
     try {

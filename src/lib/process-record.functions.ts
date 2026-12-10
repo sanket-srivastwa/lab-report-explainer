@@ -18,6 +18,7 @@ export const processRecord = createServerFn({ method: "POST" })
       .select("id, user_id, file_path, report_date, lab_name, status, record_type").eq("id", data.report_id).maybeSingle();
     if (readError || !report || report.user_id !== userId || !report.file_path?.startsWith(`${userId}/`)) return { ok: false, error: "You do not have access to this record." };
     if ((report.record_type ?? "lab_report") === "lab_report") return { ok: false, error: "Lab reports are analysed from the report page." };
+    { const { takeQuota } = await import("@/lib/usage.server"); const q = await takeQuota(userId, "read"); if (!q.ok) return { ok: false, error: q.error }; }
     if (report.status === "processing") return { ok: true };
     const { data: claimed, error: claimError } = await supabase.from("reports").update({ status: "processing", summary: { progress: "reading" } })
       .eq("id", report.id).or("status.is.null,status.in.(uploaded,failed,done)").select("id").maybeSingle();

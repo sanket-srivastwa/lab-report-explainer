@@ -19,6 +19,7 @@ export const generateHealthPicture = createServerFn({ method: "POST" })
     try { data = await loadHealthData(supabase, userId); }
     catch (e) { return { ok: false, error: e instanceof Error ? e.message : "Could not load your reports." }; }
     if (!data.rows.length && !data.events.length) return { ok: false, error: "Upload a report to build your health picture." };
+    { const { takeQuota } = await import("@/lib/usage.server"); const q = await takeQuota(userId, "insights"); if (!q.ok) return { ok: false, error: q.error }; }
     const { payload, clusters, urgent, reportCount } = healthPicturePayload(data.rows, data.events);
     try {
       const patient = await loadProfile(supabase).catch(() => null);

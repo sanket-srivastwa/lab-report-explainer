@@ -18,6 +18,7 @@ export const processReport = createServerFn({ method: "POST" })
       return { ok: false, status: 403, error: "You do not have access to this report." };
     }
     if (report.record_type !== "lab_report") return { ok: false, status: 400, error: "Only lab reports can be analysed." };
+    { const { takeQuota } = await import("@/lib/usage.server"); const q = await takeQuota(userId, "read"); if (!q.ok) return { ok: false, status: 429, error: q.error }; }
     if (report.status === "done" || report.status === "processing") return { ok: true, message: "This report is already analysed or being processed." };
     const { data: claimed, error: claimError } = await supabase.from("reports").update({ status: "processing", summary: { progress: "reading" } })
       .eq("id", report.id).in("status", ["uploaded", "failed"]).select("id").maybeSingle();
@@ -120,11 +121,12 @@ export const explainResult = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d) => z.object({ result_id: z.string().uuid() }).parse(d))
   .handler(async ({ data, context }): Promise<{ ok: boolean }> => {
-    const { supabase } = context;
+    const { supabase, userId } = context;
     const { data: row, error } = await supabase.from("results")
       .select("id, test_key, test_name, value_raw, unit, ref_low, ref_high, status, explanation").eq("id", data.result_id).maybeSingle();
     if (error || !row) return { ok: false };
     if (Object.keys(asObject(row.explanation)).length) return { ok: true };
+    { const { takeQuota } = await import("@/lib/usage.server"); if (!(await takeQuota(userId, "explain")).ok) return { ok: false }; }
     try {
       const { stageTimer, explainBatch, loadKnowledge, saveKnowledge } = await import("@/lib/report-pipeline.server");
       const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
