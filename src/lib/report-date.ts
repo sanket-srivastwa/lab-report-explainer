@@ -42,3 +42,27 @@ export function safeReportDate(date: string | null | undefined, { dob = null, to
   if (dob && /^\d{4}-\d{2}-\d{2}$/.test(dob) && iso < dob) return null;
   return iso;
 }
+
+const DATE = String.raw`(\d{4}[-/.]\d{1,2}[-/.]\d{1,2}|\d{1,2}[-/. ]\d{1,2}[-/. ]\d{2,4}|\d{1,2}(?:st|nd|rd|th)?[-/. ]?[A-Za-z]{3,9}[-/. ,]+\d{2,4}|[A-Za-z]{3,9}\.? \d{1,2},? \d{4})`;
+/** Labels in order of preference: when the sample was taken beats when it was reported. */
+const LABELS = [
+  String.raw`(?:sample\s+)?collect(?:ed|ion)(?:\s+(?:date|on|at|time|date\s*&\s*time))?`,
+  String.raw`sample\s+(?:date|drawn|taken)`,
+  String.raw`(?:registered|registration|received)(?:\s+(?:date|on|at))?`,
+  String.raw`report(?:ed)?(?:\s+(?:date|on|at))?`,
+  String.raw`(?:test\s+|visit\s+)?date`,
+];
+/**
+ * Finds the report date printed in a lab report's text, no AI needed: the value after a
+ * "Collected on" / "Sample date" / "Reported" / "Date" label, then validated.
+ */
+export function findPrintedDate(text: string, opts: { dob?: string | null; today?: Date } = {}): string | null {
+  for (const label of LABELS) {
+    const re = new RegExp(String.raw`\b${label}\s*[:\-–]?\s*${DATE}`, "gi");
+    for (const m of text.matchAll(re)) {
+      const ok = safeReportDate(m[1] ?? null, opts);
+      if (ok) return ok;
+    }
+  }
+  return null;
+}

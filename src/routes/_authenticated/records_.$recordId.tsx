@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { RECORD_TYPE_LABEL, normalizeRecordType } from "@/lib/records";
 import { RecordSummary } from "@/components/record-summary";
+import { ReportDateEdit } from "@/components/report-date-edit";
 
 const recordQuery = (id: string) =>
   queryOptions({
@@ -63,9 +64,8 @@ function RecordPage() {
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="min-w-0">
           <h1 className="truncate text-2xl font-semibold text-foreground">{r.title || r.lab_name || RECORD_TYPE_LABEL[rt]}</h1>
-          <p className="text-base text-muted-foreground">
-            {RECORD_TYPE_LABEL[rt]} · Report date: {r.report_date ? new Date(r.report_date).toLocaleDateString(undefined, { dateStyle: "medium" }) : "—"}
-          </p>
+          <p className="text-base text-muted-foreground">{RECORD_TYPE_LABEL[rt]}</p>
+          <ReportDateEdit reportId={r.id} date={r.report_date} />
         </div>
         {r.url && (
           <Button asChild variant="outline"><a href={r.url} download target="_blank" rel="noreferrer"><Download className="size-4" /> Download</a></Button>

@@ -20,7 +20,7 @@ export type DetectResult =
  * can't mix into this user's trends, insights or symptom check. Names on kept reports are
  * remembered (auth metadata) so later uploads are compared with them too.
  */
-async function samePersonGuard(supabase: SupabaseClient<Database>, report: { id: string; file_path: string }, patient: ReportPatient | null | undefined, label: string, mine = false): Promise<DetectResult | null> {
+export async function samePersonGuard(supabase: SupabaseClient<Database>, report: { id: string; file_path: string }, patient: ReportPatient | null | undefined, label: string, mine = false): Promise<DetectResult | null> {
   if (!patient) return null;
   const { data } = await supabase.auth.getUser();
   const meta: Record<string, unknown> = data.user?.user_metadata ?? {};

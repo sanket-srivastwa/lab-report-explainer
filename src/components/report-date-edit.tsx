@@ -24,7 +24,7 @@ export function ReportDateEdit({ reportId, date }: { reportId: string; date: str
     setSaving(false);
     if (e) { setError("That couldn't be saved. Please try again."); return; }
     setEditing(false);
-    for (const key of [["report", reportId], ["reports"], ["records"], ["trend-points"], ["report-display-history"], ["health-records"]]) void queryClient.invalidateQueries({ queryKey: key });
+    for (const key of [["report", reportId], ["record", reportId], ["reports"], ["records"], ["trend-points"], ["report-display-history"], ["health-records"]]) void queryClient.invalidateQueries({ queryKey: key });
   }
   const shown = date ? new Date(`${date}T00:00:00`).toLocaleDateString(undefined, { dateStyle: "medium" }) : null;
   if (!editing) return (

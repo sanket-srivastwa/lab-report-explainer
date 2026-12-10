@@ -20,7 +20,7 @@ export const processReport = createServerFn({ method: "POST" })
     if (report.record_type !== "lab_report") return { ok: false, status: 400, error: "Only lab reports can be analysed." };
     { const { takeQuota } = await import("@/lib/usage.server"); const q = await takeQuota(userId, "read"); if (!q.ok) return { ok: false, status: 429, error: q.error }; }
     if (report.status === "done" || report.status === "processing") return { ok: true, message: "This report is already analysed or being processed." };
-    const { data: claimed, error: claimError } = await supabase.from("reports").update({ status: "processing", summary: { progress: "reading" } })
+    const { data: claimed, error: claimError } = await supabase.from("reports").update({ status: "processing", summary: { progress: "reading", started_at: new Date().toISOString() } })
       .eq("id", report.id).in("status", ["uploaded", "failed"]).select("id").maybeSingle();
     if (claimError || !claimed) return { ok: false, status: 409, error: "This report could not be started. Refresh and try again." };
     const { stageTimer, extractReport, explainBatch, loadKnowledge, saveKnowledge } = await import("@/lib/report-pipeline.server");

@@ -11,6 +11,7 @@ import { trendsQuery } from "@/lib/trends-query";
 import { reportQuery, resultsQuery, historyQuery } from "@/lib/report-queries";
 import { selectedReportId } from "@/lib/reports-overview";
 import { OwnerCheck } from "@/components/owner-check";
+import { MissingDates } from "@/components/report-fixes";
 
 export const Route = createFileRoute("/_authenticated/my-reports")({
   validateSearch: (search: Record<string, unknown>): { report?: string; filter?: string } => ({
@@ -44,7 +45,8 @@ function ReportsPage() {
   const { data: reports } = useSuspenseQuery({ ...reportsQuery, refetchInterval: q => q.state.data?.some(r => r.status === "processing") ? 3000 : false });
   const processing = reports.some(r => r.status === "processing");
   const { data: rows } = useSuspenseQuery({ ...trendsQuery, refetchInterval: processing ? 3000 : false });
-  return <div className="space-y-6">{reports.length > 0 && <OwnerCheck />}<ReportsOverview reports={reports} rows={rows} {...(search.report ? { requested: search.report } : {})} onSelect={report => { void navigate({ to: ".", search: report ? { report } : {}, replace: true }); }} renderDetails={id => <Suspense fallback={<ReportsLoading />}><ReportDetails key={id} reportId={id} inline {...(search.filter ? { filterValue: search.filter } : {})} onFilterChange={filter => { void navigate({ to: ".", search: { report: id, ...(filter !== "all" ? { filter } : {}) }, replace: true }); }} /></Suspense>} /></div>;
+  const undated = reports.filter(r => r.status === "done" && !r.report_date).length;
+  return <div className="space-y-6"><MissingDates count={undated} />{reports.length > 0 && <OwnerCheck />}<ReportsOverview reports={reports} rows={rows} {...(search.report ? { requested: search.report } : {})} onSelect={report => { void navigate({ to: ".", search: report ? { report } : {}, replace: true }); }} renderDetails={id => <Suspense fallback={<ReportsLoading />}><ReportDetails key={id} reportId={id} inline {...(search.filter ? { filterValue: search.filter } : {})} onFilterChange={filter => { void navigate({ to: ".", search: { report: id, ...(filter !== "all" ? { filter } : {}) }, replace: true }); }} /></Suspense>} /></div>;
 }
 
 function ReportsError({ error, reset }: ErrorComponentProps) {
