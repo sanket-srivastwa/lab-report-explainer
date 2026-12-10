@@ -74,6 +74,54 @@ export function checkSamePerson(p: ReportPatient | null, holder: Holder): Mismat
   return null;
 }
 
+/** A family member in the account (family profiles). `names` holds every known name for them. */
+export type Person = Holder & { id: string };
+
+/**
+ * Where an uploaded report belongs, given the person the user chose:
+ * - chosen: keep it with the chosen person
+ * - other: it looks like another family member's report; offer to move it
+ * - ask: it fits several other people equally well; let the user pick
+ * - none: it fits nobody in the family; remove it (with It's mine / Add this person)
+ */
+export type PersonMatch =
+  | { kind: "chosen"; personId: string }
+  | { kind: "other"; personId: string }
+  | { kind: "ask"; personIds: string[] }
+  | { kind: "none" };
+
+/** Report ages can be a few years old; within this many years counts as "the same age". */
+const CLOSE_AGE_YEARS = 3;
+
+/**
+ * Same rules as checkSamePerson, applied to every person in the family. A positive name match
+ * beats a person we simply know nothing against; the user's choice wins any tie it is part of.
+ */
+export function matchPerson(patient: ReportPatient | null, people: Person[], chosenId: string): PersonMatch {
+  const chosen = people.find(x => x.id === chosenId);
+  if (!patient || !chosen) return { kind: "chosen", personId: chosenId };
+
+  // Not ruled out by name, sex or age.
+  const fits = people.filter(x => checkSamePerson(patient, x) === null);
+  // Of those, the ones whose name actually matches the report.
+  let named = patient.name ? fits.filter(x => x.names.some(n => sameName(patient.name!, n) === true)) : [];
+  // Several people share a matching name (father and son "R. Sharma"): prefer the close age.
+  if (named.length > 1 && patient.age_years != null) {
+    const close = named.filter(x => x.age_years != null && Math.abs(x.age_years - patient.age_years!) <= CLOSE_AGE_YEARS);
+    if (close.length) named = close;
+  }
+
+  const pick = (list: Person[]): PersonMatch => {
+    if (list.some(x => x.id === chosenId)) return { kind: "chosen", personId: chosenId };
+    if (list.length === 1) return { kind: "other", personId: list[0]!.id };
+    if (list.length > 1) return { kind: "ask", personIds: list.map(x => x.id) };
+    return { kind: "none" };
+  };
+  if (named.length) return pick(named);
+  // No positive name match: anyone not ruled out still fits (unreadable name, or names unknown).
+  return pick(fits);
+}
+
 /** Plain-words reason shown to the user. */
 export function mismatchText(fileLabel: string, m: Mismatch, accountName: string | null): string {
   if (m.reason === "name") return `"${fileLabel}" is for ${m.on_report}${accountName ? `, not ${accountName}` : ", not the name on your other reports"}.`;
