@@ -28,6 +28,17 @@ describe("Symptom check page", () => {
     expect(screen.getByRole("alert")).toHaveTextContent("Vomiting blood");
   });
 
+  it("lets symptoms be typed on the safety check, added to what was written first", async () => {
+    ask.mockResolvedValueOnce(question("Do you get tired climbing stairs?"));
+    render(<SymptomChecker />);
+    fireEvent.click(screen.getByRole("button", { name: "Start from my reports" }));
+    fireEvent.change(screen.getByLabelText(/Anything else bothering you/), { target: { value: "Hair fall for 3 months" } });
+    expect(screen.getByRole("button", { name: "None of these" })).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    await screen.findByRole("heading", { name: "Do you get tired climbing stairs?" });
+    expect(ask).toHaveBeenLastCalledWith({ data: expect.objectContaining({ complaint: "Hair fall for 3 months" }) });
+  });
+
   it("asks one question at a time, sends earlier answers, and goes back without a new request", async () => {
     ask.mockResolvedValueOnce(question("Do you get tired climbing stairs?")).mockResolvedValueOnce(question("Have your periods been heavier than usual?"));
     render(<SymptomChecker fromReports />);

@@ -101,7 +101,9 @@ export function SymptomChecker({ fromReports = false, reportId, hasReports = tru
     setState({ ...INITIAL, phase: flags.length ? "urgent" : "screen", complaint: c, urgent: flags });
   }
   function finishScreen(emergency: EmergencySign[], extra: string) {
-    const complaint = extra.trim().slice(0, MAX_COMPLAINT) || state.complaint;
+    // Added to what was typed on the first screen (if anything), not in place of it.
+    const typed = extra.trim();
+    const complaint = (typed && state.complaint && !state.complaint.includes(typed) ? `${state.complaint}; ${typed}` : typed || state.complaint)?.slice(0, MAX_COMPLAINT) ?? null;
     const flags = [...new Set([...emergency, ...(complaint ? redFlagsInText(complaint) : [])])];
     if (flags.length) { setState({ ...state, complaint, emergency, phase: "urgent", urgent: flags }); return; }
     void advance({ ...state, complaint, emergency: [], phase: "interview", turns: [] });
@@ -135,7 +137,7 @@ export function SymptomChecker({ fromReports = false, reportId, hasReports = tru
 
   const stage = <>
     {state.phase === "intro" && <Intro fromReports={fromReports} hasReports={hasReports} onStart={startScreen} />}
-    {state.phase === "screen" && <EmergencyScreen onDone={finishScreen} askComplaint={!!state.focusReportId} onBack={state.focusReportId ? undefined : () => setState({ ...state, phase: "intro" })} loading={loading} />}
+    {state.phase === "screen" && <EmergencyScreen onDone={finishScreen} onBack={state.focusReportId ? undefined : () => setState({ ...state, phase: "intro" })} loading={loading} />}
     {state.phase === "waiting" && <Card><p role="status" className="flex items-center gap-2"><Loader2 className="size-4 animate-spin text-primary" aria-hidden />Reading your report… Your questions will start as soon as it's ready, usually within a minute.</p></Card>}
     {state.phase !== "interview" && error && <ErrorBox message={error} onRetry={retry} />}
     {reportFailed && <Card className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"><p>You can still answer questions about your symptoms without this report.</p><Button onClick={withoutReport}>Continue with symptoms only</Button></Card>}
@@ -198,7 +200,7 @@ function Intro({ fromReports, hasReports, onStart }: { fromReports: boolean; has
   </div>;
 }
 
-function EmergencyScreen({ onDone, onBack, askComplaint, loading }: { onDone: (signs: EmergencySign[], extra: string) => void; onBack?: (() => void) | undefined; askComplaint: boolean; loading: boolean }) {
+function EmergencyScreen({ onDone, onBack, loading }: { onDone: (signs: EmergencySign[], extra: string) => void; onBack?: (() => void) | undefined; loading: boolean }) {
   const [picked, setPicked] = useState<EmergencySign[]>([]);
   const [extra, setExtra] = useState("");
   const toggle = (id: EmergencySign) => setPicked(p => p.includes(id) ? p.filter(x => x !== id) : [...p, id]);
@@ -209,15 +211,15 @@ function EmergencyScreen({ onDone, onBack, askComplaint, loading }: { onDone: (s
         <input type="checkbox" className="mt-1 size-4" checked={picked.includes(s.id)} onChange={() => toggle(s.id)} /><span>{s.label}</span>
       </label>)}
     </fieldset>
-    {askComplaint && <label className="block space-y-1"><span className="font-medium">Anything else bothering you? <span className="font-normal text-muted-foreground">(optional)</span></span>
-      <Textarea value={extra} maxLength={MAX_COMPLAINT} rows={2} placeholder="e.g. Tired all the time, hair fall for 3 months" onChange={e => setExtra(e.target.value)} /></label>}
+    <label className="block space-y-1"><span className="font-medium">Anything else bothering you? <span className="font-normal text-muted-foreground">(optional)</span></span>
+      <Textarea value={extra} maxLength={MAX_COMPLAINT} rows={2} placeholder="e.g. Tired all the time, hair fall for 3 months" onChange={e => setExtra(e.target.value)} /></label>
     <div className={`flex flex-col-reverse gap-2 sm:flex-row ${onBack ? "sm:justify-between" : "sm:justify-end"}`}>
       {onBack && <Button variant="ghost" onClick={onBack}><ArrowLeft aria-hidden />Back</Button>}
       {picked.length ? <Button variant="destructive" onClick={() => onDone(picked, extra)}>Continue</Button>
         : <div className="flex flex-col-reverse gap-2 sm:flex-row">
           {/* Two ways on: skip the text box, or send what was written in it. */}
-          <Button variant={askComplaint && extra.trim() ? "outline" : "default"} onClick={() => onDone([], "")} disabled={loading || !!extra.trim()}>{loading && !extra.trim() && <Loader2 className="animate-spin" aria-hidden />}None of these</Button>
-          {askComplaint && <Button onClick={() => onDone([], extra)} disabled={loading || !extra.trim()}>{loading && extra.trim() && <Loader2 className="animate-spin" aria-hidden />}Continue</Button>}
+          <Button variant={extra.trim() ? "outline" : "default"} onClick={() => onDone([], "")} disabled={loading || !!extra.trim()}>{loading && !extra.trim() && <Loader2 className="animate-spin" aria-hidden />}None of these</Button>
+          <Button onClick={() => onDone([], extra)} disabled={loading || !extra.trim()}>{loading && extra.trim() && <Loader2 className="animate-spin" aria-hidden />}Continue</Button>
         </div>}
     </div>
   </Card>;
