@@ -56,9 +56,9 @@ describe("Dangerous and misread values", () => {
 describe("Daily limits", () => {
   it("counts per day, refuses at the limit and resets the next day", () => {
     let u = readUsage({}, "2026-12-10");
-    for (let i = 0; i < 3; i++) u = takeOne(u, "read", { detect: 1, read: 3, explain: 1, question: 1, insights: 1, doctors: 1 })!;
+    for (let i = 0; i < 3; i++) u = takeOne(u, "read", { detect: 1, read: 3, explain: 1, question: 1, insights: 1, doctors: 1, chat: 1 })!;
     expect(u.counts.read).toBe(3);
-    expect(takeOne(u, "read", { detect: 1, read: 3, explain: 1, question: 1, insights: 1, doctors: 1 })).toBeNull();
+    expect(takeOne(u, "read", { detect: 1, read: 3, explain: 1, question: 1, insights: 1, doctors: 1, chat: 1 })).toBeNull();
     expect(readUsage({ usage: u }, "2026-12-10").counts.read).toBe(3);
     expect(readUsage({ usage: u }, "2026-12-11").counts).toEqual({});
     expect(readUsage({ usage: "junk" }, "2026-12-10").counts).toEqual({});

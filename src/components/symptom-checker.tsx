@@ -48,7 +48,7 @@ const STRENGTH_LABEL = { strong: "Strong evidence", moderate: "Moderate evidence
  * hasReports: false hides "Start from my reports" (symptoms-only check that ends with tests to get).
  */
 /** immersive is kept for callers; every check now plays full-screen once the questions start. */
-export function SymptomChecker({ fromReports = false, reportId, hasReports = true, about = [] }: { fromReports?: boolean; reportId?: string | undefined; hasReports?: boolean; about?: ReturnType<typeof profileLines>; immersive?: boolean }) {
+export function SymptomChecker({ fromReports = false, reportId, hasReports = true, about = [], initialComplaint }: { fromReports?: boolean; reportId?: string | undefined; hasReports?: boolean; about?: ReturnType<typeof profileLines>; immersive?: boolean; initialComplaint?: string | undefined }) {
   const [state, setState] = useState<State>(() => startFor(reportId));
   // Immersive: the questions play full-screen on a black stage; closing it (or finishing) shows the normal page.
   // The questions play one per screen on the black stage, like About you. Closing it shows the normal page.
@@ -150,7 +150,7 @@ export function SymptomChecker({ fromReports = false, reportId, hasReports = tru
   </Card>;
 
   const stage = <>
-    {state.phase === "intro" && <Intro fromReports={fromReports} hasReports={hasReports} onStart={startScreen} />}
+    {state.phase === "intro" && <Intro fromReports={fromReports} hasReports={hasReports} onStart={startScreen} initialComplaint={initialComplaint} />}
     {state.phase === "screen" && <EmergencyScreen wizard={inShell} onDone={finishScreen} onBack={() => setState({ ...state, phase: state.turns.length || state.focusReportId ? "interview" : "intro" })} loading={loading} />}
     {state.phase === "waiting" && (inShell ? <WizardWait title="Reading your report…" hint="Your questions will start as soon as it's ready, usually within a minute." />
       : <Card><p role="status" className="flex items-center gap-2"><Loader2 className="size-4 animate-spin text-primary" aria-hidden />Reading your report… Your questions will start as soon as it's ready, usually within a minute.</p></Card>)}
@@ -221,8 +221,8 @@ export function SymptomChecker({ fromReports = false, reportId, hasReports = tru
   </div>;
 }
 
-function Intro({ fromReports, hasReports, onStart }: { fromReports: boolean; hasReports: boolean; onStart: (complaint: string | null) => void }) {
-  const [complaint, setComplaint] = useState("");
+function Intro({ fromReports, hasReports, onStart, initialComplaint }: { fromReports: boolean; hasReports: boolean; onStart: (complaint: string | null) => void; initialComplaint?: string | undefined }) {
+  const [complaint, setComplaint] = useState(initialComplaint ?? "");
   return <div className={`grid gap-4 ${hasReports ? "md:grid-cols-2" : ""}`}>
     {hasReports && <Card className={`flex flex-col gap-3 ${fromReports ? "ring-2 ring-primary" : ""}`}>
       <p className="flex items-center gap-2 text-lg font-semibold"><Sparkles className="size-5 text-primary" aria-hidden />Start from my reports</p>
@@ -267,11 +267,11 @@ function EmergencyScreen({ onDone, onBack, loading, wizard = false }: { onDone: 
   </Wrap>;
 }
 
-function Urgent({ signs, onBack }: { signs: EmergencySign[]; onBack: () => void }) {
+export function Urgent({ signs, onBack, paused = "the questions" }: { signs: EmergencySign[]; onBack?: () => void; paused?: string }) {
   const labels = signs.map(id => EMERGENCY_SIGNS.find(s => s.id === id)?.label ?? id);
   return <div role="alert" className="space-y-4 rounded-xl border-2 border-status-red-fg/40 bg-status-red-bg p-6 text-status-red-fg">
     <p className="flex items-center gap-2 text-2xl font-semibold"><AlertTriangle className="size-7 shrink-0" aria-hidden />Please get medical help now</p>
-    <p className="text-foreground">You mentioned: <span className="font-semibold">{labels.join("; ")}</span>. This can be a sign of something that needs urgent attention, so we've paused the questions.</p>
+    <p className="text-foreground">You mentioned: <span className="font-semibold">{labels.join("; ")}</span>. This can be a sign of something that needs urgent attention, so we've paused {paused}.</p>
     {signs.includes("self_harm") && <section aria-labelledby="crisis-help" className="space-y-2 rounded-lg border border-status-red-fg/30 bg-background p-4 text-foreground">
       <h3 id="crisis-help" className="text-lg font-semibold">You don't have to face this alone</h3>
       <p>Talking to someone now can help. These lines are free, confidential and open 24 hours:</p>
@@ -283,7 +283,7 @@ function Urgent({ signs, onBack }: { signs: EmergencySign[]; onBack: () => void 
       <p className="text-sm text-muted-foreground">Outside India, find a local helpline at <a href="https://findahelpline.com" target="_blank" rel="noreferrer" className="underline underline-offset-2">findahelpline.com</a>. If you might act on these thoughts, please stay with someone you trust and call 112.</p>
     </section>}
     <p className="flex items-start gap-2 text-foreground"><Phone className="mt-0.5 size-5 shrink-0" aria-hidden />Call your local emergency number (112 in India and Europe, 911 in the US, 999 in the UK) or go to the nearest emergency department. If you can't, contact a doctor straight away.</p>
-    <Button variant="outline" onClick={onBack} className="bg-background">I chose this by mistake</Button>
+    {onBack && <Button variant="outline" onClick={onBack} className="bg-background">I chose this by mistake</Button>}
   </div>;
 }
 

@@ -8,6 +8,7 @@ import { profileComplete } from "@/lib/patient-profile";
 import { supabase } from "@/integrations/supabase/client";
 import { AiConsentDialog } from "@/components/ai-consent-dialog";
 import { hasAiConsent } from "@/lib/ai-consent";
+import { HealthChat } from "@/components/health-chat";
 
 export const Route = createFileRoute("/_authenticated")({
   ssr: false,
@@ -53,9 +54,10 @@ function AppLayout() {
           ))}
         </nav>
       </header>
-      <main className="mx-auto max-w-4xl px-4 py-10">
+      <main className="mx-auto max-w-4xl px-4 pb-28 pt-10">
         <Outlet />
       </main>
+      {hasAiConsent(user.user_metadata) && <HealthChat />}
     </div>
   );
 }

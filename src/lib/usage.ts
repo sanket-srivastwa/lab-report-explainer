@@ -10,6 +10,7 @@ export const DAILY_LIMITS = {
   question: 150,   // symptom-check questions (about 10 to 15 checks)
   insights: 30,    // insights and health-picture refreshes
   doctors: 60,     // doctor searches
+  chat: 200,       // "Ask" chat messages
 } as const;
 export type UsageBucket = keyof typeof DAILY_LIMITS;
 export type Usage = { day: string; counts: Partial<Record<UsageBucket, number>> };
@@ -21,6 +22,7 @@ export const LIMIT_MESSAGE: Record<UsageBucket, string> = {
   question: "You've answered a lot of symptom-check questions today.",
   insights: "You've refreshed insights a lot today.",
   doctors: "You've searched for doctors a lot today.",
+  chat: "You've sent a lot of chat messages today.",
 };
 
 export const usageDay = (now = new Date()) => now.toISOString().slice(0, 10);
