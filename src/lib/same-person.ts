@@ -31,7 +31,7 @@ function editDistance(a: string, b: string): number {
     d[i]![j] = Math.min(d[i - 1]![j]! + 1, d[i]![j - 1]! + 1, d[i - 1]![j - 1]! + (a[i - 1] === b[j - 1] ? 0 : 1));
   return d[a.length]![b.length]!;
 }
-/** Same word allowing a typo or a transliteration variant (Srivastwa / Srivastava), or an initial. */
+/** Same word allowing a typo or a transliteration variant (Choudhary / Chaudhari), or an initial. */
 function tokenMatch(a: string, b: string): boolean {
   if (a === b) return true;
   if (a.length === 1 || b.length === 1) return a[0] === b[0];
@@ -40,8 +40,8 @@ function tokenMatch(a: string, b: string): boolean {
 }
 /**
  * Two names are the same person when every word of the shorter name matches a different word of
- * the longer one. "Sanket S" = "Mr. SANKET SRIVASTAVA"; "Srivastwa Sanket" = "Sanket Srivastwa";
- * but "Ramesh Srivastwa" ≠ "Sanket Srivastwa" (a shared surname is not enough).
+ * the longer one. "Vikram C" = "Mr. VIKRAM CHAUDHARI"; "Choudhary Vikram" = "Vikram Choudhary";
+ * but "Ramesh Choudhary" ≠ "Vikram Choudhary" (a shared surname is not enough).
  */
 export function sameName(a: string, b: string): boolean | null {
   const x = nameTokens(a), y = nameTokens(b);

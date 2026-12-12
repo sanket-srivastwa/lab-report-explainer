@@ -14,6 +14,7 @@ import { useEffect, type ReactNode } from "react";
 import appCss from "../styles.css?url";
 import { reportLovableError } from "../lib/lovable-error-reporting";
 import { ShieldCheck } from "lucide-react";
+import { FOOTER_LINKS } from "@/components/public-page";
 import { supabase } from "@/integrations/supabase/client";
 
 function NotFoundComponent() {
@@ -144,9 +145,14 @@ function RootComponent() {
       {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
       <div className="flex min-h-screen flex-col"><div className="flex-1"><Outlet /></div>
       <footer className="border-t border-border bg-card">
-        <div className="mx-auto flex max-w-4xl items-start gap-2 px-4 py-6 text-base text-muted-foreground">
-          <ShieldCheck className="mt-0.5 size-5 shrink-0 text-primary" aria-hidden />
-          <p>Educational support, not medical diagnosis or treatment. Always discuss results with a doctor.</p>
+        <div className="mx-auto max-w-4xl space-y-4 px-4 py-6 text-base text-muted-foreground">
+          <div className="flex items-start gap-2">
+            <ShieldCheck className="mt-0.5 size-5 shrink-0 text-primary" aria-hidden />
+            <p>Educational support, not medical diagnosis or treatment. Always discuss results with a doctor.</p>
+          </div>
+          <nav aria-label="About this site" className="flex flex-wrap gap-x-5 gap-y-2 text-sm">
+            {FOOTER_LINKS.map(({ to, label }) => <Link key={to} to={to} className="hover:text-foreground hover:underline underline-offset-4">{label}</Link>)}
+          </nav>
         </div>
       </footer></div>
     </QueryClientProvider>

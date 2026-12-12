@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useRouterState } from "@tanstack/react-router";
-import { FileText, LogOut, UserRound } from "lucide-react";
+import { CircleHelp, FileText, Info, LogOut, Mail, UserRound } from "lucide-react";
 import type { User } from "@supabase/supabase-js";
 import { Button } from "@/components/ui/button";
 import {
@@ -12,6 +12,13 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { firstName } from "@/lib/profile";
+
+// Also in the footer (FOOTER_LINKS); the menu keeps the three people look for most.
+const HELP_LINKS = [
+  { to: "/about", label: "About us", icon: Info },
+  { to: "/contact", label: "Contact us", icon: Mail },
+  { to: "/faq", label: "FAQ", icon: CircleHelp },
+] as const;
 
 export function AccountMenu({ user, onLogout }: { user: User; onLogout: () => Promise<void> }) {
   const [open, setOpen] = useState(false);
@@ -105,6 +112,15 @@ export function AccountMenu({ user, onLogout }: { user: User; onLogout: () => Pr
             My reports
           </Link>
         </DropdownMenuItem>
+        <DropdownMenuSeparator />
+        {HELP_LINKS.map(({ to, label, icon: Icon }) => (
+          <DropdownMenuItem key={to} asChild className="px-3 py-2.5 text-base hover:bg-accent">
+            <Link to={to}>
+              <Icon aria-hidden />
+              {label}
+            </Link>
+          </DropdownMenuItem>
+        ))}
         <DropdownMenuSeparator />
         <DropdownMenuItem
           className="px-3 py-2.5 text-base hover:bg-accent"

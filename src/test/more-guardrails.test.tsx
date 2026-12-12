@@ -65,8 +65,8 @@ describe("AI notice", () => {
 describe("Checking earlier reports", () => {
   it("lists reports that look like someone else's, and removes or keeps them", async () => {
     check.mockResolvedValueOnce({ ok: true, checked: 3, skipped: 0, not_mine: [
-      { id: "a", label: "CBC", is_lab: true, message: "\"CBC\" is for Asha Verma, not Sanket Srivastwa.", name: "Asha Verma" },
-      { id: "b", label: "Thyroid", is_lab: true, message: "\"Thyroid\" is for S Srivastwa, not Sanket Srivastwa.", name: "S Srivastwa" },
+      { id: "a", label: "CBC", is_lab: true, message: "\"CBC\" is for Asha Verma, not Vikram Choudhary.", name: "Asha Verma" },
+      { id: "b", label: "Thyroid", is_lab: true, message: "\"Thyroid\" is for V Choudhary, not Vikram Choudhary.", name: "V Choudhary" },
     ] });
     del.mockResolvedValueOnce(undefined);
     remember.mockResolvedValueOnce({ ok: true });
@@ -77,7 +77,7 @@ describe("Checking earlier reports", () => {
     await waitFor(() => expect(del).toHaveBeenCalledWith("a"));
     await waitFor(() => expect(screen.queryByText(/Asha Verma/)).toBeNull());
     fireEvent.click(screen.getByRole("button", { name: "It's mine" }));
-    await waitFor(() => expect(remember).toHaveBeenCalledWith({ data: { name: "S Srivastwa" } }));
+    await waitFor(() => expect(remember).toHaveBeenCalledWith({ data: { name: "V Choudhary" } }));
     expect(await screen.findByText(/They all look like yours/)).toBeInTheDocument();
   });
 });

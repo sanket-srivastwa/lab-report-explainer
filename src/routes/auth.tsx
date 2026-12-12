@@ -1,4 +1,4 @@
-import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useState, type FormEvent } from "react";
 import { Loader2 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
@@ -74,6 +74,7 @@ function AuthPage() {
               autoComplete={mode === "signin" ? "current-password" : "new-password"}
               value={password} onChange={(e) => setPassword(e.target.value)} />
           </div>
+          {mode === "signup" && <p className="text-sm text-muted-foreground">By creating an account you confirm you are 18 or over and agree to the <Link to="/terms" className="font-medium text-primary hover:underline">terms of use</Link> and <Link to="/privacy" className="font-medium text-primary hover:underline">privacy policy</Link>.</p>}
           {error && <p role="alert" className="rounded-md bg-destructive/10 px-3 py-2 text-base text-destructive">{error}</p>}
           {notice && <p role="status" className="rounded-md bg-accent px-3 py-2 text-base text-accent-foreground">{notice}</p>}
           <Button type="submit" className="w-full" disabled={busy}>

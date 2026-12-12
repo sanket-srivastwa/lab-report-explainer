@@ -10,10 +10,10 @@ describe("Profile save", () => {
     const save = vi.fn().mockResolvedValue(undefined);
     render(<ProfileForm name="" email="profile@example.test" onSave={save} />);
     fireEvent.change(screen.getByLabelText("Display name"), {
-      target: { value: "  Sanket Srivastwa  " },
+      target: { value: "  Vikram Choudhary  " },
     });
     fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
-    await waitFor(() => expect(save).toHaveBeenCalledWith("Sanket Srivastwa"));
+    await waitFor(() => expect(save).toHaveBeenCalledWith("Vikram Choudhary"));
     expect(screen.getByLabelText("Email address")).toHaveValue("profile@example.test");
     expect(screen.getByLabelText("Email address")).toHaveAttribute("readonly");
   });
