@@ -72,8 +72,8 @@ function Privacy() {
       <p>Data is encrypted in transit, files are stored privately per account, and database rules allow each account to read only its own reports. AI and map keys are kept on the server and never reach your browser. No system is perfectly secure; if a breach affects your data, we will tell you and the authorities as the law requires.</p>
     </Section>
 
-    <Section id="children" title="Age">
-      <p>You must be 18 or over to create an account. Parents and guardians may upload their children's reports.</p>
+    <Section id="children" title="Children">
+      <p>There is no minimum age. If the account is for a child, a parent or guardian should create and manage it, and agrees to this policy for them. When the date of birth in About you is under 18, explanations say that adult ranges and causes may not apply and suggest a paediatrician.</p>
     </Section>
 
     <Section id="changes" title="Changes to this policy">

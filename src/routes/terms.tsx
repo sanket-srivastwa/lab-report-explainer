@@ -24,7 +24,7 @@ function Terms() {
 
     <Section id="account" title="4. Your account">
       <ul>
-        <li>You must be 18 or over, and give a real email address.</li>
+        <li>Give a real email address. If the account is for a child, a parent or guardian should create and manage it.</li>
         <li>Keep your password safe; you are responsible for what happens in your account.</li>
         <li>Only upload reports that are yours, or that you have the right to upload (as a parent or guardian, or with the person's permission).</li>
         <li>Keep your About-you details accurate, as explanations depend on them.</li>
