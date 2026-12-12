@@ -54,7 +54,7 @@ function AppLayout() {
           ))}
         </nav>
       </header>
-      <main className="mx-auto max-w-4xl px-4 pb-28 pt-10">
+      <main className="mx-auto max-w-4xl px-4 pb-40 pt-10">
         <Outlet />
       </main>
       {hasAiConsent(user.user_metadata) && <HealthChat />}

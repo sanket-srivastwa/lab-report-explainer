@@ -76,11 +76,14 @@ export function HealthChat() {
 
   return <>
     <Button onClick={() => setOpen(true)} size="lg" aria-label="Ask about your reports and health"
-      className="fixed bottom-5 right-5 z-40 h-14 rounded-full px-5 shadow-lg shadow-primary/30"><MessageCircle aria-hidden className="size-5" />Ask</Button>
+      className="fixed bottom-20 right-5 z-40 h-14 rounded-full px-5 shadow-lg shadow-primary/30"><MessageCircle aria-hidden className="size-5" />Ask</Button>
     <Sheet open={open} onOpenChange={setOpen}>
       <SheetContent side="right" className="flex w-full flex-col gap-0 p-0 sm:max-w-md">
         <SheetHeader className="border-b border-border p-4 pr-12 text-left">
-          <SheetTitle>Ask about your health</SheetTitle>
+          <div className="flex items-center justify-between gap-3">
+            <SheetTitle>Ask about your health</SheetTitle>
+            {entries.length > 0 && <Button type="button" variant="outline" size="sm" className="h-8 shrink-0 rounded-full" onClick={() => setEntries([])}><RotateCcw className="size-3.5" aria-hidden />New chat</Button>}
+          </div>
           <SheetDescription>{reportId ? "Asking about the report on your screen, and all your other reports." : "Answers use all your reports. Ask about a result, a word you don't know, or a doctor."}</SheetDescription>
         </SheetHeader>
         <div className="flex-1 space-y-4 overflow-y-auto p-4" aria-live="polite">
@@ -96,17 +99,15 @@ export function HealthChat() {
           {busy && <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="size-4 animate-spin text-primary" aria-hidden />Looking at your reports…</p>}
           <div ref={endRef} />
         </div>
-        <form className="space-y-2 border-t border-border p-3" onSubmit={e => { e.preventDefault(); void send(text); }}>
+        {/* Extra bottom space keeps the input clear of the "Edit with Lovable" badge on the published site. */}
+        <form className="space-y-2 border-t border-border p-3 pb-14" onSubmit={e => { e.preventDefault(); void send(text); }}>
           <div className="flex items-end gap-2">
             <label htmlFor="chat-input" className="sr-only">Your question</label>
             <Textarea id="chat-input" rows={2} maxLength={MAX_CHAT_TEXT} value={text} placeholder="e.g. What does a high TSH mean for me?" className="min-h-0 resize-none"
               onChange={e => setText(e.target.value)} onKeyDown={e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); void send(text); } }} />
             <Button type="submit" size="icon" aria-label="Send" disabled={busy || !text.trim()}><Send aria-hidden /></Button>
           </div>
-          <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
-            <span>AI answers from your reports. Not a diagnosis; check with your doctor.</span>
-            {entries.length > 0 && <button type="button" className="inline-flex shrink-0 items-center gap-1 hover:text-foreground" onClick={() => setEntries([])}><RotateCcw className="size-3" aria-hidden />New chat</button>}
-          </div>
+          <p className="text-xs text-muted-foreground">AI answers from your reports. Not a diagnosis; check with your doctor.</p>
         </form>
       </SheetContent>
     </Sheet>
