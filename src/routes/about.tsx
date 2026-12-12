@@ -1,7 +1,7 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { FileSearch, HeartHandshake, LineChart, MessageCircle, ShieldCheck, Stethoscope } from "lucide-react";
 import { PublicPage, Section, publicHead } from "@/components/public-page";
-import { APP_NAME, CONTACT_EMAIL, COUNTRY, OWNER_NAME, mailto } from "@/lib/site-info";
+import { APP_NAME, CONTACT_EMAIL, COUNTRY, mailto } from "@/lib/site-info";
 
 export const Route = createFileRoute("/about")({
   head: publicHead("About us", "Why AI Lab Report Explainer exists, how it reads your reports and how it keeps the answers safe."),
@@ -44,7 +44,7 @@ function About() {
     </Section>
 
     <Section title="Who we are">
-      <p className="flex items-start gap-2"><HeartHandshake className="mt-1 size-5 shrink-0 text-primary" aria-hidden /><span>{APP_NAME} is built and run by {OWNER_NAME}, an independent developer in {COUNTRY}. It is free to use, with daily limits so the service stays fair for everyone.</span></p>
+      <p className="flex items-start gap-2"><HeartHandshake className="mt-1 size-5 shrink-0 text-primary" aria-hidden /><span>{APP_NAME} is built and run by an independent developer in {COUNTRY}. It is free to use, with daily limits so the service stays fair for everyone.</span></p>
       <p>Ideas, problems or a report it read wrongly? Write to <a href={mailto(`${APP_NAME}: feedback`)}>{CONTACT_EMAIL}</a> or see <Link to="/contact">Contact us</Link>.</p>
     </Section>
   </PublicPage>;
