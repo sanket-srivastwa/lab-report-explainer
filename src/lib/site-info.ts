@@ -1,6 +1,5 @@
 /** Facts shown on the public pages (About, Contact, Privacy, Terms). Change them here only. */
 export const APP_NAME = "AI Lab Report Explainer";
-export const OWNER_NAME = "Sanket Srivastwa";
 export const CONTACT_EMAIL = "labreportexplainer@gmail.com";
 export const COUNTRY = "India";
 /** Bump when the Privacy policy, Terms or Disclaimer change. */

@@ -1,6 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { PublicPage, Section, publicHead } from "@/components/public-page";
-import { APP_NAME, CONTACT_EMAIL, COUNTRY, OWNER_NAME, mailto } from "@/lib/site-info";
+import { APP_NAME, CONTACT_EMAIL, COUNTRY, mailto } from "@/lib/site-info";
 
 export const Route = createFileRoute("/privacy")({
   head: publicHead("Privacy policy", "What AI Lab Report Explainer stores, which services read your reports, how long data is kept and how to delete it."),
@@ -12,7 +12,7 @@ const mail = <a href={mailto(`${APP_NAME}: privacy request`)}>{CONTACT_EMAIL}</a
 function Privacy() {
   return <PublicPage title="Privacy policy" updated intro={<p>Health records are some of the most personal data there is. This page explains, in plain words, what {APP_NAME} collects, who it is shared with and the control you have over it.</p>}>
     <Section id="who" title="Who is responsible">
-      <p>{APP_NAME} is run by {OWNER_NAME}, an individual based in {COUNTRY} ("we", "us"). We decide how your data is used and are responsible for it under India's Digital Personal Data Protection Act, 2023. For any privacy question or request, write to {mail}.</p>
+      <p>{APP_NAME} is run by an independent developer based in {COUNTRY} ("we", "us"). We decide how your data is used and are responsible for it under India's Digital Personal Data Protection Act, 2023. For any privacy question or request, write to {mail}.</p>
     </Section>
 
     <Section id="collect" title="What we collect">

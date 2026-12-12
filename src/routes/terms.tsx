@@ -1,6 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { PublicPage, Section, publicHead } from "@/components/public-page";
-import { APP_NAME, CONTACT_EMAIL, COUNTRY, OWNER_NAME, mailto } from "@/lib/site-info";
+import { APP_NAME, CONTACT_EMAIL, COUNTRY, mailto } from "@/lib/site-info";
 
 export const Route = createFileRoute("/terms")({
   head: publicHead("Terms of use", "The rules for using AI Lab Report Explainer, what it can and can't do, and our responsibilities."),
@@ -10,7 +10,7 @@ export const Route = createFileRoute("/terms")({
 function Terms() {
   return <PublicPage title="Terms of use" updated intro={<p>By creating an account or using {APP_NAME}, you agree to these terms and to our <Link to="/privacy">privacy policy</Link>. Please read them; they are short.</p>}>
     <Section id="service" title="1. What the service is">
-      <p>{APP_NAME} is run by {OWNER_NAME} in {COUNTRY}. It reads medical reports you upload, explains results in plain language, shows trends across reports, suggests questions and tests to discuss with a doctor and helps you find doctors nearby. It is free to use, with daily limits.</p>
+      <p>{APP_NAME} is run by an independent developer in {COUNTRY}. It reads medical reports you upload, explains results in plain language, shows trends across reports, suggests questions and tests to discuss with a doctor and helps you find doctors nearby. It is free to use, with daily limits.</p>
     </Section>
 
     <Section id="not-medical" title="2. It is not medical advice">
