@@ -6,14 +6,14 @@ import { doctorChatInputSchema, MAX_CHAT_PATIENTS, MAX_FULL_PATIENTS, mentionedP
  * One doctor chat turn. Stateless: the browser sends the conversation. The server reloads the
  * patients shared with this doctor (RLS through the doctor's own client), sends the AI a short entry
  * for each and full records for the patient on screen and any named, then checks every button.
- * Each patient whose records were sent gets an entry in their access log.
+ * The chat writes nothing to patients' access logs for now.
  */
 export const askDoctorChat = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d) => doctorChatInputSchema.parse(d))
   .handler(async ({ data, context }): Promise<DoctorChatResult> => {
     const { supabase, userId } = context;
-    const { requireApprovedDoctor, logAccess, logSearchedOnce } = await import("@/lib/doctor.server");
+    const { requireApprovedDoctor } = await import("@/lib/doctor.server");
     const gate = await requireApprovedDoctor(userId);
     if (!gate.ok) return gate;
     const { takeQuota } = await import("@/lib/usage.server");
@@ -48,12 +48,6 @@ export const askDoctorChat = createServerFn({ method: "POST" })
       console.error("Doctor chat failed", e instanceof Error ? e.message : String(e));
       return { ok: false, error: "I couldn't answer just now. Please try again in a moment." };
     }
-    // Patients see every use of their records: full records or a mention in the answer is logged each time;
-    // being part of a search across all patients (a summary only) is logged at most once a day.
-    const used = new Set([...fullIds, ...turn.actions.map(a => a.share_id)]);
-    await Promise.all([
-      ...[...used].map(id => logAccess(id, userId, "Asked the AI assistant about these records")),
-      logSearchedOnce(patients.map(p => p.share_id).filter(id => !used.has(id)), userId),
-    ]);
+    // No access-log entries from the chat for now (owner's call, 22 Dec 2026). logSearchedOnce in doctor.server.ts is kept for when this is revisited.
     return { ok: true, turn };
   });
