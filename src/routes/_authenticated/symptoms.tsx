@@ -14,9 +14,9 @@ export const Route = createFileRoute("/_authenticated/symptoms")({
     ...(typeof search["complaint"] === "string" && search["complaint"].trim() ? { complaint: search["complaint"].trim().slice(0, MAX_COMPLAINT) } : {}),
   }),
   head: () => ({ meta: [
-    { title: "Symptom check · AI Lab Report Explainer" },
+    { title: "Symptom check · CareThread" },
     { name: "description", content: "Answer a few questions, one at a time, to narrow down the likely causes behind your results." },
-    { property: "og:title", content: "Symptom check · AI Lab Report Explainer" },
+    { property: "og:title", content: "Symptom check · CareThread" },
     { property: "og:description", content: "Answer a few questions, one at a time, to narrow down the likely causes behind your results." },
     { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" },
   ] }),

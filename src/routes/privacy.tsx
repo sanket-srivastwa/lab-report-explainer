@@ -3,7 +3,7 @@ import { PublicPage, Section, publicHead } from "@/components/public-page";
 import { APP_NAME, CONTACT_EMAIL, COUNTRY, mailto } from "@/lib/site-info";
 
 export const Route = createFileRoute("/privacy")({
-  head: publicHead("Privacy policy", "What AI Lab Report Explainer stores, which services read your reports, how long data is kept and how to delete it."),
+  head: publicHead("Privacy policy", "What CareThread stores, which services read your reports, how long data is kept and how to delete it."),
   component: Privacy,
 });
 

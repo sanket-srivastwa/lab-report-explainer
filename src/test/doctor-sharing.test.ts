@@ -87,3 +87,14 @@ describe("Doctor's patient page", () => {
     expect(d.prescriptions).toEqual([expect.objectContaining({ facility: "City Clinic", medicines: [expect.objectContaining({ name: "Metformin" })] })]);
   });
 });
+
+describe("Doctor's questions", () => {
+  it("are stored one per line, capped, and always give the patient something to answer", async () => {
+    const { joinQuestions, splitQuestions, DEFAULT_DOCTOR_QUESTION, MAX_DOCTOR_QUESTIONS } = await import("@/lib/doctor-questions");
+    expect(joinQuestions(["  How is the cough? ", "", "Any fever?"])).toBe("How is the cough?\nAny fever?");
+    expect(joinQuestions(["", "  "])).toBeNull();
+    expect(splitQuestions("How is the cough?\nAny fever?")).toEqual(["How is the cough?", "Any fever?"]);
+    expect(splitQuestions(null)).toEqual([DEFAULT_DOCTOR_QUESTION]);
+    expect(splitQuestions(Array.from({ length: 8 }, (_, i) => `Q${i}`).join("\n"))).toHaveLength(MAX_DOCTOR_QUESTIONS);
+  });
+});

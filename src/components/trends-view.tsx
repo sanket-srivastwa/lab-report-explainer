@@ -26,10 +26,13 @@ export function TrendsView({
   rows,
   selectedKey,
   onSelect,
+  embedded = false,
 }: {
   rows: TrendRow[];
   selectedKey?: string;
   onSelect: (key: string) => void;
+  /** Inside another page (the doctor's patient view): no page title, person note or upload prompt. */
+  embedded?: boolean;
 }) {
   const [grouped, setGrouped] = useState(true);
   const [view, setView] = useState<"charts" | "table" | "parameters">("charts");
@@ -50,8 +53,8 @@ export function TrendsView({
   })).filter((g) => g.parameters.length);
   return (
     <div className="min-w-0 space-y-8">
-      <h1 className="text-2xl font-semibold text-foreground">Trends</h1>
-      <PersonNote />
+      {!embedded && <h1 className="text-2xl font-semibold text-foreground">Trends</h1>}
+      {!embedded && <PersonNote />}
       <div className="space-y-3 border-b border-border pb-6">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:gap-4">
           <div className="w-full space-y-2 sm:w-80">
@@ -151,16 +154,20 @@ export function TrendsView({
       {!allParameters.length ? (
         <div className="py-14 text-center">
           <LineChart className="mx-auto size-10 text-muted-foreground" aria-hidden />
-          <p className="mt-4 font-medium">No reports yet</p>
-          <p className="mt-2 text-muted-foreground">
-            Upload a lab report and your results will appear here after it is analysed.
-          </p>
-          <Button asChild size="lg" className="mt-6">
-            <Link to="/upload">
-              <Upload aria-hidden />
-              Upload report
-            </Link>
-          </Button>
+          <p className="mt-4 font-medium">{embedded ? "No lab results shared yet" : "No reports yet"}</p>
+          {!embedded && (
+            <>
+              <p className="mt-2 text-muted-foreground">
+                Upload a lab report and your results will appear here after it is analysed.
+              </p>
+              <Button asChild size="lg" className="mt-6">
+                <Link to="/upload">
+                  <Upload aria-hidden />
+                  Upload report
+                </Link>
+              </Button>
+            </>
+          )}
         </div>
       ) : !parameters.length ? (
         <div className="space-y-4 py-10 text-center">

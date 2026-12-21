@@ -21,9 +21,9 @@ import { PersonNote } from "@/components/person-picker";
 export const Route = createFileRoute("/_authenticated/upload")({
   head: () => ({
     meta: [
-      { title: "Upload report · AI Lab Report Explainer" },
+      { title: "Upload report · CareThread" },
       { name: "description", content: "Upload lab reports, prescriptions, imaging, endoscopy and biopsy reports." },
-      { property: "og:title", content: "Upload report · AI Lab Report Explainer" },
+      { property: "og:title", content: "Upload report · CareThread" },
       { property: "og:description", content: "Upload lab reports, prescriptions, imaging, endoscopy and biopsy reports." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },

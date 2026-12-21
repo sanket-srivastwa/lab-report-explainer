@@ -43,3 +43,23 @@ export async function logAccess(shareId: string, doctorUserId: string, action: s
   ]);
   if (error) console.error("[share] access log failed", error.message);
 }
+
+export const SEARCH_LOG_ACTION = "Included in a search with the AI assistant";
+
+/**
+ * Records that the doctor's Ask chat searched these patients' records (a summary of each), at most once
+ * a day per patient so the log stays readable. Doesn't change "last viewed": nobody opened the records.
+ */
+export async function logSearchedOnce(shareIds: string[], doctorUserId: string, now = new Date()) {
+  if (!shareIds.length) return;
+  const db = await adminDb();
+  const since = new Date(now.getTime() - 24 * 60 * 60_000).toISOString();
+  const { data, error } = await db.from("share_access_log").select("share_id").in("share_id", shareIds)
+    .eq("doctor_user_id", doctorUserId).eq("action", SEARCH_LOG_ACTION).gte("created_at", since);
+  if (error) { console.error("[share] search log lookup failed", error.message); return; }
+  const done = new Set((data ?? []).map(r => r.share_id));
+  const rows = shareIds.filter(id => !done.has(id)).map(share_id => ({ share_id, doctor_user_id: doctorUserId, action: SEARCH_LOG_ACTION }));
+  if (!rows.length) return;
+  const { error: insertError } = await db.from("share_access_log").insert(rows);
+  if (insertError) console.error("[share] search log failed", insertError.message);
+}

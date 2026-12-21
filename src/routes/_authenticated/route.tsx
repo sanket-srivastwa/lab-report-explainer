@@ -1,6 +1,7 @@
 import { createFileRoute, Link, Outlet, redirect, useNavigate } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { AccountMenu } from "@/components/account-menu";
+import { SymptomRequestBanner } from "@/components/symptom-requests";
 import { ThemeSwitch } from "@/components/theme-switch";
 import { LogoMark } from "@/components/logo";
 import { MAIN_NAV } from "@/lib/nav";
@@ -56,7 +57,7 @@ function AppLayout() {
         <div className="mx-auto grid max-w-4xl grid-cols-[minmax(0,1fr)_auto] items-center gap-3 px-4 py-3">
           <Link to="/my-reports" className="flex min-w-0 items-center gap-2.5 text-lg font-semibold tracking-tight text-foreground">
             <LogoMark className="size-8" />
-            <span className="truncate">AI Lab Report Explainer</span>
+            <span className="truncate">CareThread</span>
           </Link>
           <div className="flex items-center gap-2"><PersonPicker userId={user.id} myName={displayName(user.user_metadata)} /><ThemeSwitch /><AccountMenu user={user} onLogout={handleSignOut} /></div>
         </div>
@@ -67,6 +68,7 @@ function AppLayout() {
           ))}
         </nav>
       </header>
+      <SymptomRequestBanner userId={user.id} />
       <main className="mx-auto max-w-4xl px-4 pb-40 pt-10">
         {/* Switching person remounts the page so nothing from the previous person stays on screen. */}
         <Outlet key={personKey(personId)} />

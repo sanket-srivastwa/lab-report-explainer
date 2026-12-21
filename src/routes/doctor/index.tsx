@@ -1,9 +1,8 @@
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useQuery } from "@tanstack/react-query";
-import { AlertTriangle, ChevronRight, Clock, Loader2, Printer, QrCode, Search, UsersRound } from "lucide-react";
-import QRCode from "qrcode";
+import { AlertTriangle, ChevronRight, Clock, Loader2, Search, UsersRound } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { expiresSoon } from "@/lib/doctor";
@@ -12,7 +11,7 @@ import { listMyPatients } from "@/lib/doctor-portal.functions";
 import { conditionsIn, DEFAULT_FILTERS, filterPatients, type PatientFilters, type PatientSummary } from "@/lib/doctor-portal";
 
 export const Route = createFileRoute("/doctor/")({
-  head: () => ({ meta: [{ title: "My patients · AI Lab Report Explainer" }] }),
+  head: () => ({ meta: [{ title: "My patients · CareThread" }] }),
   component: DoctorHome,
 });
 
@@ -34,28 +33,8 @@ function DoctorHome() {
   }
   return (
     <div className="space-y-10">
-      <ClinicCode code={d.share_code ?? ""} name={d.full_name} clinic={`${d.clinic_name}, ${d.city}`} />
       <Patients />
     </div>
-  );
-}
-
-/** The code patients enter (or scan) to share with this doctor; printable for the reception desk. */
-function ClinicCode({ code, name, clinic }: { code: string; name: string; clinic: string }) {
-  const [qr, setQr] = useState<string | null>(null);
-  const url = typeof window === "undefined" ? "" : `${window.location.origin}/share?code=${code}`;
-  useEffect(() => { if (url && code) void QRCode.toDataURL(url, { margin: 1, width: 360 }).then(setQr).catch(() => setQr(null)); }, [url, code]);
-  return (
-    <section aria-labelledby="clinic-code" className="grid gap-6 rounded-2xl border border-border bg-card p-6 sm:grid-cols-[1fr_auto] print:border-0">
-      <div className="space-y-3">
-        <h2 id="clinic-code" className="flex items-center gap-2 text-xl font-semibold"><QrCode className="size-5 text-primary" aria-hidden />Your clinic code</h2>
-        <p className="font-mono text-5xl font-bold tracking-[0.2em]">{code}</p>
-        <p className="text-muted-foreground">Patients scan the QR code with their phone camera, or open <span className="font-medium text-foreground">Share with doctor</span> in the app and type this code. They choose what to share and can stop at any time.</p>
-        <p className="hidden text-lg print:block">{name} · {clinic}</p>
-        <Button variant="outline" onClick={() => window.print()} className="print:hidden"><Printer className="size-4" aria-hidden />Print for reception</Button>
-      </div>
-      {qr && <img src={qr} alt={`QR code to share records with ${name}`} className="size-44 rounded-lg bg-white p-2 sm:size-48" />}
-    </section>
   );
 }
 
@@ -69,7 +48,7 @@ function Patients() {
   const set = <K extends keyof PatientFilters>(k: K, v: PatientFilters[K]) => setF(x => ({ ...x, [k]: v }));
 
   return (
-    <section aria-labelledby="patients" className="space-y-4 print:hidden">
+    <section aria-labelledby="patients" className="space-y-4">
       <h1 id="patients" className="flex items-center gap-2 text-3xl font-semibold tracking-tight"><UsersRound className="size-7 text-primary" aria-hidden />My patients</h1>
       <p className="text-muted-foreground">Only patients who shared their records with you appear here, and only what they chose to share.</p>
       <div className="space-y-3 rounded-2xl border border-border bg-card p-4">
@@ -94,7 +73,7 @@ function Patients() {
       </div>
       {isLoading && <p className="flex items-center gap-2 text-muted-foreground"><Loader2 className="size-4 animate-spin" aria-hidden />Loading patients…</p>}
       {error && <p role="alert" className="text-destructive">{error.message}</p>}
-      {!isLoading && !patients.length && !error && <p className="rounded-xl bg-muted p-4">No patients yet. Share your clinic code with patients so they can send you their reports.</p>}
+      {!isLoading && !patients.length && !error && <p className="rounded-xl bg-muted p-4">No patients yet. Give patients <Link to="/doctor/clinic-code" className="font-medium text-primary underline">your clinic code</Link> so they can share their reports with you.</p>}
       {patients.length > 0 && <p className="text-sm text-muted-foreground">{shown.length} of {patients.length} patients</p>}
       <ul className="space-y-2">{shown.map(p => <PatientRow key={p.share_id} p={p} />)}</ul>
     </section>

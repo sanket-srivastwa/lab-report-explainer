@@ -3,7 +3,7 @@ import { PublicPage, Section, publicHead } from "@/components/public-page";
 import { APP_NAME, CONTACT_EMAIL, COUNTRY, mailto } from "@/lib/site-info";
 
 export const Route = createFileRoute("/terms")({
-  head: publicHead("Terms of use", "The rules for using AI Lab Report Explainer, what it can and can't do, and our responsibilities."),
+  head: publicHead("Terms of use", "The rules for using CareThread, what it can and can't do, and our responsibilities."),
   component: Terms,
 });
 

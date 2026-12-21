@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useRouterState } from "@tanstack/react-router";
-import { CircleHelp, FileText, Info, LogOut, Mail, Share2, UserRound, UsersRound } from "lucide-react";
+import { BadgeCheck, CircleHelp, QrCode, FileText, Info, LogOut, Mail, Share2, UserRound, UsersRound } from "lucide-react";
 import type { User } from "@supabase/supabase-js";
 import { Button } from "@/components/ui/button";
 import {
@@ -20,7 +20,21 @@ const HELP_LINKS = [
   { to: "/faq", label: "FAQ", icon: CircleHelp },
 ] as const;
 
-export function AccountMenu({ user, onLogout }: { user: User; onLogout: () => Promise<void> }) {
+const PATIENT_LINKS = [
+  { to: "/profile", label: "My profile", icon: UserRound },
+  { to: "/my-reports", label: "My reports", icon: FileText },
+  { to: "/family", label: "Family", icon: UsersRound },
+  { to: "/share", label: "Share with doctor", icon: Share2 },
+] as const;
+
+// Doctor accounts have their own area; they never see patient pages.
+const DOCTOR_LINKS = [
+  { to: "/doctor", label: "My patients", icon: UsersRound },
+  { to: "/doctor/clinic-code", label: "My clinic code", icon: QrCode },
+  { to: "/doctor/join", label: "My doctor details", icon: BadgeCheck },
+] as const;
+
+export function AccountMenu({ user, onLogout, doctor = false }: { user: User; onLogout: () => Promise<void>; doctor?: boolean }) {
   const [open, setOpen] = useState(false);
   const [error, setError] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -100,30 +114,14 @@ export function AccountMenu({ user, onLogout }: { user: User; onLogout: () => Pr
           <p className="mt-1 break-all text-sm font-normal text-muted-foreground">{user.email}</p>
         </DropdownMenuLabel>
         <DropdownMenuSeparator />
-        <DropdownMenuItem asChild className="px-3 py-2.5 text-base hover:bg-accent">
-          <Link to="/profile">
-            <UserRound aria-hidden />
-            My profile
-          </Link>
-        </DropdownMenuItem>
-        <DropdownMenuItem asChild className="px-3 py-2.5 text-base hover:bg-accent">
-          <Link to="/my-reports">
-            <FileText aria-hidden />
-            My reports
-          </Link>
-        </DropdownMenuItem>
-        <DropdownMenuItem asChild className="px-3 py-2.5 text-base hover:bg-accent">
-          <Link to="/family">
-            <UsersRound aria-hidden />
-            Family
-          </Link>
-        </DropdownMenuItem>
-        <DropdownMenuItem asChild className="px-3 py-2.5 text-base hover:bg-accent">
-          <Link to="/share">
-            <Share2 aria-hidden />
-            Share with doctor
-          </Link>
-        </DropdownMenuItem>
+        {(doctor ? DOCTOR_LINKS : PATIENT_LINKS).map(({ to, label, icon: Icon }) => (
+          <DropdownMenuItem key={to} asChild className="px-3 py-2.5 text-base hover:bg-accent">
+            <Link to={to}>
+              <Icon aria-hidden />
+              {label}
+            </Link>
+          </DropdownMenuItem>
+        ))}
         <DropdownMenuSeparator />
         {HELP_LINKS.map(({ to, label, icon: Icon }) => (
           <DropdownMenuItem key={to} asChild className="px-3 py-2.5 text-base hover:bg-accent">

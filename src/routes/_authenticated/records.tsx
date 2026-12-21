@@ -37,9 +37,9 @@ export const Route = createFileRoute("/_authenticated/records")({
   },
   head: () => ({
     meta: [
-      { title: "My records · AI Lab Report Explainer" },
+      { title: "My records · CareThread" },
       { name: "description", content: "All your uploaded health records in one place." },
-      { property: "og:title", content: "My records · AI Lab Report Explainer" },
+      { property: "og:title", content: "My records · CareThread" },
       { property: "og:description", content: "All your uploaded health records in one place." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },

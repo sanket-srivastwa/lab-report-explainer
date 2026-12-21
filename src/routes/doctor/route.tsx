@@ -1,7 +1,7 @@
-import { createFileRoute, Link, Outlet, redirect, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, Link, Outlet, redirect, useNavigate, useRouterState } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
-import { LogOut } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { AccountMenu } from "@/components/account-menu";
+import { DoctorChat } from "@/components/doctor-chat";
 import { LogoMark } from "@/components/logo";
 import { ThemeSwitch } from "@/components/theme-switch";
 import { supabase } from "@/integrations/supabase/client";
@@ -25,6 +25,8 @@ export const Route = createFileRoute("/doctor")({
 });
 
 function DoctorLayout() {
+  const { user, role } = Route.useRouteContext();
+  const joining = useRouterState({ select: s => s.location.pathname === "/doctor/join" });
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   async function signOut() {
@@ -40,15 +42,17 @@ function DoctorLayout() {
         <div className="mx-auto flex max-w-5xl items-center justify-between gap-3 px-4 py-3">
           <Link to="/doctor" className="flex min-w-0 items-center gap-2.5 text-lg font-semibold tracking-tight">
             <LogoMark className="size-8" />
-            <span className="truncate">AI Lab Report Explainer <span className="font-normal text-muted-foreground">for doctors</span></span>
+            <span className="truncate">CareThread <span className="font-normal text-muted-foreground">for Doctors</span></span>
           </Link>
           <div className="flex items-center gap-2">
             <ThemeSwitch />
-            <Button variant="ghost" onClick={() => void signOut()}><LogOut className="size-4" aria-hidden />Sign out</Button>
+            <AccountMenu user={user} onLogout={signOut} doctor />
           </div>
         </div>
       </header>
       <main className="mx-auto max-w-5xl px-4 pb-24 pt-8"><Outlet /></main>
+      {/* Only for approved doctors on their own pages (not while finishing sign-up). */}
+      {role === "doctor" && !joining && <DoctorChat key={user.id} userId={user.id} />}
     </div>
   );
 }

@@ -1,6 +1,6 @@
-# AI Lab Report Explainer
+# CareThread
 
-Upload a lab report PDF and get every test explained in plain language, colour-coded against the lab's own reference range, compared with your earlier reports, and summarised as possible explanations to discuss with your doctor.
+Your family's health records in one place. Upload a lab report PDF and get every test explained in plain language, colour-coded against the lab's own reference range, compared with your earlier reports, and summarised as possible explanations to discuss with your doctor. Keep reports for up to six family members and share them with your doctor. Doctors get their own portal to see shared records, trends and symptom answers.
 
 **Live app:** https://lab-report-explainer.lovable.app
 

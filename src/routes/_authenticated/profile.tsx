@@ -11,12 +11,12 @@ import { DeleteAccount } from "@/components/delete-account";
 export const Route = createFileRoute("/_authenticated/profile")({
   head: () => ({
     meta: [
-      { title: "My profile · AI Lab Report Explainer" },
+      { title: "My profile · CareThread" },
       {
         name: "description",
         content: "Manage your display name, health profile and private account details.",
       },
-      { property: "og:title", content: "My profile · AI Lab Report Explainer" },
+      { property: "og:title", content: "My profile · CareThread" },
       {
         property: "og:description",
         content: "Manage your display name, health profile and private account details.",

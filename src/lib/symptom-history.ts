@@ -17,6 +17,9 @@ export type SavedSymptomCheck = {
 };
 
 export const NO_COMPLAINT = "Check based on my reports";
+export const DOCTOR_ANSWERS_PREFIX = "Questions from ";
+/** Answers to a doctor's own questions: saved as a check with no AI result. */
+export const isDoctorAnswers = (c: Pick<SavedSymptomCheck, "complaint" | "result">) => !c.result && c.complaint.startsWith(DOCTOR_ANSWERS_PREFIX);
 
 export function toSavedCheck(row: Pick<SymptomChecksRow, "id" | "created_at" | "complaint" | "answers" | "result">): SavedSymptomCheck {
   const answers = Array.isArray(row.answers) ? row.answers as unknown as InterviewAnswer[] : [];
@@ -25,16 +28,17 @@ export function toSavedCheck(row: Pick<SymptomChecksRow, "id" | "created_at" | "
 }
 
 /** Saves a finished check. A failure (e.g. table not added yet) never interrupts the user. */
-export async function saveSymptomCheck(complaint: string | null, answers: InterviewAnswer[], step: DoneStep, scope: Scope = activeScope()): Promise<void> {
-  if (!scope.userId) return;
-  const { error } = await ext(supabase).from("symptom_checks").insert({
+export async function saveSymptomCheck(complaint: string | null, answers: InterviewAnswer[], step: DoneStep, scope: Scope = activeScope()): Promise<string | null> {
+  if (!scope.userId) return null;
+  const { data, error } = await ext(supabase).from("symptom_checks").insert({
     user_id: scope.userId,
     member_id: scope.personId,
     complaint: complaint?.trim() || NO_COMPLAINT,
     answers: answers as never,
     result: step.result as never,
-  });
-  if (error) console.error("[symptoms] could not save the check", error.message);
+  }).select("id").single();
+  if (error) { console.error("[symptoms] could not save the check", error.message); return null; }
+  return data.id;
 }
 
 export const pastChecksQuery = (scope: Scope = activeScope()) => queryOptions({
@@ -46,7 +50,8 @@ export const pastChecksQuery = (scope: Scope = activeScope()) => queryOptions({
       .eq("user_id", scope.userId).filter("member_id", memberOp(scope.personId), scope.personId)
       .order("created_at", { ascending: false }).limit(20);
     if (error) { console.error("[symptoms] could not load past checks", error.message); return []; }
-    return (data ?? []).map(toSavedCheck);
+    // Answers to a doctor's questions live on the Share page with that doctor, not here.
+    return (data ?? []).map(toSavedCheck).filter(c => !isDoctorAnswers(c));
   },
 });
 

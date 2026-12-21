@@ -19,7 +19,7 @@ import { displayName } from "@/lib/profile";
 import { ageYears } from "@/lib/patient-profile";
 
 export const Route = createFileRoute("/_authenticated/family")({
-  head: () => ({ meta: [{ title: "Family · AI Lab Report Explainer" }, { name: "description", content: "Keep reports for up to six people in your family, each with their own trends and insights." }] }),
+  head: () => ({ meta: [{ title: "Family · CareThread" }, { name: "description", content: "Keep reports for up to six people in your family, each with their own trends and insights." }] }),
   component: FamilyPage,
 });
 

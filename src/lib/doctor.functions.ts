@@ -26,6 +26,8 @@ export const registerDoctor = createServerFn({ method: "POST" })
     const { adminDb, roleOf } = await import("@/lib/doctor.server");
     const db = await adminDb();
     const role = await roleOf(context.userId);
+    // The owner's account reviews doctors; it must not also become one (that would hide the admin page).
+    if (role === "admin") return { ok: false, error: "This is the site owner's account. Please sign up for the doctor profile with another email." };
     if (role === "patient") {
       // Keep the two personas apart: an account with its own health reports can't become a doctor account.
       const { count } = await context.supabase.from("reports").select("id", { count: "exact", head: true }).eq("user_id", context.userId);

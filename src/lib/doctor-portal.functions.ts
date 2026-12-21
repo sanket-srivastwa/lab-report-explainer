@@ -5,34 +5,10 @@ import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import type { Database } from "@/integrations/supabase/types";
 import { ext, type DoctorSharesRow } from "@/lib/db-ext";
 import { shareState } from "@/lib/doctor";
-import type { PatientDetail, PatientSummary } from "@/lib/doctor-portal";
+import type { PatientDetail, PatientSummary, ResultRow } from "@/lib/doctor-portal";
 
 type Client = SupabaseClient<Database>;
 const uuid = z.string().uuid();
-
-/** The share, only if it is this doctor's and still active. Reads go through the doctor's own client (RLS). */
-async function activeShare(supabase: Client, doctorId: string, shareId: string): Promise<DoctorSharesRow | null> {
-  const { data } = await ext(supabase).from("doctor_shares").select("*").eq("id", shareId).eq("doctor_user_id", doctorId).maybeSingle();
-  return data && shareState(data) === "active" ? data : null;
-}
-
-const personFilter = (memberId: string | null) => [memberId ? "eq" : "is", memberId] as const;
-
-/** Profile of the shared person, read live: family member through RLS, account holder through auth (service role). */
-async function liveProfile(supabase: Client, share: DoctorSharesRow) {
-  const { profilePayload, readProfile } = await import("@/lib/patient-profile");
-  if (share.member_id) {
-    const { toFamilyMember } = await import("@/lib/family");
-    const { data } = await ext(supabase).from("family_members").select("*").eq("id", share.member_id).maybeSingle();
-    if (data) return profilePayload(toFamilyMember(data).profile);
-  } else {
-    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const { data } = await supabaseAdmin.auth.admin.getUserById(share.patient_user_id);
-    const p = profilePayload(readProfile(data.user?.user_metadata));
-    if (p) return p;
-  }
-  return (share.profile_snapshot ?? null) as ReturnType<typeof profilePayload>;
-}
 
 /** Every active share with this doctor, with enough to search and filter a long patient list. */
 export const listMyPatients = createServerFn({ method: "POST" })
@@ -40,6 +16,7 @@ export const listMyPatients = createServerFn({ method: "POST" })
   .handler(async ({ context }): Promise<{ ok: true; patients: PatientSummary[] } | { ok: false; error: string }> => {
     const { supabase, userId } = context;
     const { requireApprovedDoctor } = await import("@/lib/doctor.server");
+    const { personFilter } = await import("@/lib/doctor-portal.server");
     const gate = await requireApprovedDoctor(userId);
     if (!gate.ok) return gate;
     const { data: shares, error } = await ext(supabase).from("doctor_shares").select("*").eq("doctor_user_id", userId).order("created_at", { ascending: false }).limit(300);
@@ -74,32 +51,15 @@ export const getPatientDetail = createServerFn({ method: "POST" })
   .handler(async ({ data, context }): Promise<{ ok: true; patient: PatientDetail } | { ok: false; error: string }> => {
     const { supabase, userId } = context;
     const { requireApprovedDoctor, logAccess } = await import("@/lib/doctor.server");
+    const { activeShare, loadPatientDetail } = await import("@/lib/doctor-portal.server");
     const gate = await requireApprovedDoctor(userId);
     if (!gate.ok) return gate;
     const share = await activeShare(supabase, userId, data.share_id);
     if (!share) return { ok: false, error: "This patient's sharing has ended or was stopped." };
-    const [op, val] = personFilter(share.member_id);
-    const { data: reports, error } = await supabase.from("reports")
-      .select("id, title, lab_name, record_type, report_date, created_at, summary, file_path")
-      .eq("user_id", share.patient_user_id).filter("member_id", op, val).eq("status", "done").order("report_date", { ascending: false, nullsFirst: false });
-    if (error) return { ok: false, error: "Could not load this patient's reports." };
-    const labIds = (reports ?? []).filter(r => (r.record_type ?? "lab_report") === "lab_report").map(r => r.id);
-    const results: { report_id: string | null; test_name: string | null; test_key: string | null; value_raw: string | null; value_numeric: number | null; unit: string | null; ref_low: number | null; ref_high: number | null; status: string | null }[] = [];
-    for (let i = 0; i < labIds.length; i += 50) {
-      const { data: rows } = await supabase.from("results").select("report_id, test_name, test_key, value_raw, value_numeric, unit, ref_low, ref_high, status").in("report_id", labIds.slice(i, i + 50)).limit(5000);
-      results.push(...(rows ?? []));
-    }
-    let symptoms: PatientDetail["symptom_checks"] = [];
-    if (share.include_symptoms) {
-      const { data: checks } = await ext(supabase).from("symptom_checks").select("id, created_at, complaint, answers, result")
-        .eq("user_id", share.patient_user_id).filter("member_id", op, val).order("created_at", { ascending: false }).limit(30);
-      const { toSavedCheck } = await import("@/lib/symptom-history");
-      symptoms = (checks ?? []).map(toSavedCheck);
-    }
-    const { buildPatientDetail } = await import("@/lib/doctor-portal");
-    const profile = await liveProfile(supabase, share);
+    const loaded = await loadPatientDetail(supabase, share);
+    if (!loaded.ok) return loaded;
     await logAccess(share.id, userId, "Viewed records");
-    return { ok: true, patient: buildPatientDetail({ share, profile, reports: reports ?? [], results, symptoms }) };
+    return loaded;
   });
 
 /** A short-lived link to an original file the patient shared. Logged for the patient. */
@@ -109,6 +69,7 @@ export const openSharedFile = createServerFn({ method: "POST" })
   .handler(async ({ data, context }): Promise<{ ok: true; url: string } | { ok: false; error: string }> => {
     const { supabase, userId } = context;
     const { requireApprovedDoctor, logAccess } = await import("@/lib/doctor.server");
+    const { activeShare, loadPatientDetail } = await import("@/lib/doctor-portal.server");
     const gate = await requireApprovedDoctor(userId);
     if (!gate.ok) return gate;
     const share = await activeShare(supabase, userId, data.share_id);

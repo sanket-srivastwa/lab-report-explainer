@@ -8,9 +8,9 @@ import { insightsSearch } from "@/lib/insights-presentation";
 export const Route = createFileRoute("/_authenticated/insights_/$reportId")({
   validateSearch: insightsSearch,
   head: () => ({ meta: [
-    { title: "Report insights · AI Lab Report Explainer" },
+    { title: "Report insights · CareThread" },
     { name: "description", content: "Review saved possible explanations and questions to discuss with your doctor for this lab report." },
-    { property: "og:title", content: "Report insights · AI Lab Report Explainer" },
+    { property: "og:title", content: "Report insights · CareThread" },
     { property: "og:description", content: "Review saved possible explanations and questions to discuss with your doctor for this lab report." },
     { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" },
   ] }),

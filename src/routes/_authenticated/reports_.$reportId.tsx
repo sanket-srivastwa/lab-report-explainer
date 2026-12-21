@@ -11,9 +11,9 @@ export const Route = createFileRoute("/_authenticated/reports_/$reportId")({
     typeof s["filter"] === "string" ? { filter: s["filter"] } : {},
   head: () => ({
     meta: [
-      { title: "Report details · AI Lab Report Explainer" },
+      { title: "Report details · CareThread" },
       { name: "description", content: "Each test result explained in plain language." },
-      { property: "og:title", content: "Report details · AI Lab Report Explainer" },
+      { property: "og:title", content: "Report details · CareThread" },
       { property: "og:description", content: "Each test result explained in plain language." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },

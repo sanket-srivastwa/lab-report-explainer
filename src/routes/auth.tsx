@@ -13,9 +13,9 @@ export const Route = createFileRoute("/auth")({
   validateSearch: (s: Record<string, unknown>): { next?: string } => { const n = s["next"]; return typeof n === "string" && n.startsWith("/") && !n.startsWith("//") ? { next: n } : {}; },
   head: () => ({
     meta: [
-      { title: "Sign in · AI Lab Report Explainer" },
+      { title: "Sign in · CareThread" },
       { name: "description", content: "Sign in or create an account to understand your lab reports." },
-      { property: "og:title", content: "Sign in · AI Lab Report Explainer" },
+      { property: "og:title", content: "Sign in · CareThread" },
       { property: "og:description", content: "Sign in or create an account to understand your lab reports." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
@@ -67,7 +67,7 @@ function AuthPage() {
       <div className="w-full max-w-sm rounded-2xl border border-border bg-card p-8 shadow-card">
         <div className="mb-6 text-center">
           <LogoMark className="mx-auto size-12" />
-          <h1 className="mt-2 text-xl font-semibold text-foreground">AI Lab Report Explainer</h1>
+          <h1 className="mt-2 text-xl font-semibold text-foreground">CareThread</h1>
           <p className="text-base text-muted-foreground">
             {mode === "signin" ? (persona === "doctor" ? "Sign in to see your patients" : "Sign in to see your reports") : persona === "doctor" ? "Create your doctor account" : "Create your account"}
           </p>

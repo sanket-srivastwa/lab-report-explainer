@@ -4,7 +4,7 @@ import { PublicPage, Section, publicHead } from "@/components/public-page";
 import { APP_NAME, CONTACT_EMAIL, COUNTRY, mailto } from "@/lib/site-info";
 
 export const Route = createFileRoute("/about")({
-  head: publicHead("About us", "Why AI Lab Report Explainer exists, how it reads your reports and how it keeps the answers safe."),
+  head: publicHead("About us", "Why CareThread exists, how it reads your reports and how it keeps the answers safe."),
   component: About,
 });
 

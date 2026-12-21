@@ -5,7 +5,7 @@ import { PublicPage, Section, publicHead } from "@/components/public-page";
 import { APP_NAME, CONTACT_EMAIL, mailto } from "@/lib/site-info";
 
 export const Route = createFileRoute("/contact")({
-  head: publicHead("Contact us", "How to reach the AI Lab Report Explainer team with questions, feedback, problems or privacy requests."),
+  head: publicHead("Contact us", "How to reach the CareThread team with questions, feedback, problems or privacy requests."),
   component: Contact,
 });
 

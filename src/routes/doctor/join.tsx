@@ -10,7 +10,7 @@ import { getMyAccount, registerDoctor } from "@/lib/doctor.functions";
 import { forgetRole } from "@/lib/roles-client";
 
 export const Route = createFileRoute("/doctor/join")({
-  head: () => ({ meta: [{ title: "Doctor details · AI Lab Report Explainer" }] }),
+  head: () => ({ meta: [{ title: "Doctor details · CareThread" }] }),
   component: JoinPage,
 });
 

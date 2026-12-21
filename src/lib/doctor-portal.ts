@@ -4,7 +4,8 @@ import type { DoctorSharesRow } from "@/lib/db-ext";
 import { expiresSoon } from "@/lib/doctor";
 import type { ProfilePayload } from "@/lib/patient-profile";
 import type { SavedSymptomCheck } from "@/lib/symptom-history";
-import { checkValue } from "@/lib/value-safety";
+import { checkValue, usableRows } from "@/lib/value-safety";
+import type { TrendRow } from "@/lib/trends-presentation";
 
 /** One row of the doctor's patient list. */
 export type PatientSummary = {
@@ -64,14 +65,16 @@ export type SharedReport =
 export type TrendSeries = { key: string; test: string; unit: string | null; points: { date: string; value: number; low: number | null; high: number | null; status: string | null }[] };
 export type Prescription = { date: string | null; facility: string | null; medicines: ExtractedRecord["medications"]; report_id: string };
 
+export type SymptomRequest = { id: string; message: string | null; status: "open" | "done" | "cancelled"; created_at: string | null; completed_at: string | null; symptom_check_id: string | null };
+
 export type PatientDetail = {
   share_id: string; name: string; profile: ProfilePayload | null; shared_at: string | null; expires_at: string | null;
-  reports: SharedReport[]; trends: TrendSeries[]; prescriptions: Prescription[]; symptom_checks: SavedSymptomCheck[];
-  include_symptoms: boolean;
+  reports: SharedReport[]; trends: TrendSeries[]; trend_rows: TrendRow[]; prescriptions: Prescription[]; symptom_checks: SavedSymptomCheck[];
+  include_symptoms: boolean; requests: SymptomRequest[];
 };
 
 type ReportRow = { id: string; title: string | null; lab_name: string | null; record_type: string | null; report_date: string | null; created_at: string | null; summary: Json | null; file_path: string | null };
-type ResultRow = { report_id: string | null; test_name: string | null; test_key: string | null; value_raw: string | null; value_numeric: number | null; unit: string | null; ref_low: number | null; ref_high: number | null; status: string | null };
+export type ResultRow = { id?: string; trend?: Json | null; report_id: string | null; test_name: string | null; test_key: string | null; value_raw: string | null; value_numeric: number | null; unit: string | null; ref_low: number | null; ref_high: number | null; status: string | null };
 
 function flagOf(r: ResultRow): LabValue["flag"] {
   const c = checkValue(r);
@@ -85,8 +88,8 @@ function flagOf(r: ResultRow): LabValue["flag"] {
 }
 
 /** Raw values first: the doctor sees what the lab printed, flagged by code, with no patient-facing AI text. */
-export function buildPatientDetail(input: { share: DoctorSharesRow; profile: ProfilePayload | null; reports: ReportRow[]; results: ResultRow[]; symptoms: SavedSymptomCheck[] }): PatientDetail {
-  const { share, profile, reports, results, symptoms } = input;
+export function buildPatientDetail(input: { share: DoctorSharesRow; profile: ProfilePayload | null; reports: ReportRow[]; results: ResultRow[]; symptoms: SavedSymptomCheck[]; requests?: SymptomRequest[] }): PatientDetail {
+  const { share, profile, reports, results, symptoms, requests = [] } = input;
   const dateOf = (r: ReportRow) => r.report_date ?? r.created_at?.slice(0, 10) ?? null;
   const shared: SharedReport[] = reports.map(r => {
     const isLab = (r.record_type ?? "lab_report") === "lab_report";
@@ -122,6 +125,21 @@ export function buildPatientDetail(input: { share: DoctorSharesRow; profile: Pro
 
   return {
     share_id: share.id, name: share.patient_name, profile, shared_at: share.created_at, expires_at: share.expires_at,
-    reports: shared, trends, prescriptions, symptom_checks: symptoms, include_symptoms: share.include_symptoms,
+    reports: shared, trends, trend_rows: trendRows(reports, results), prescriptions, symptom_checks: symptoms, include_symptoms: share.include_symptoms, requests,
   };
+}
+
+/** The same rows the patient's Trends page uses, so the doctor gets the same charts and tables. */
+function trendRows(reports: ReportRow[], results: ResultRow[]): TrendRow[] {
+  const byId = new Map(reports.map(r => [r.id, r]));
+  const rows = results.flatMap((x, i) => {
+    const r = x.report_id ? byId.get(x.report_id) : undefined;
+    if (!r) return [];
+    return [{
+      id: x.id ?? `${x.report_id}-${i}`, report_id: x.report_id, test_key: x.test_key, test_name: x.test_name,
+      value_numeric: x.value_numeric, value_raw: x.value_raw, unit: x.unit, ref_low: x.ref_low, ref_high: x.ref_high,
+      status: x.status, trend: x.trend ?? null, reports: { report_date: r.report_date, created_at: r.created_at },
+    }];
+  });
+  return usableRows(rows);
 }

@@ -1,9 +1,10 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { answeredQuestionsQuery, DoctorQuestions, openRequestsQuery } from "@/components/symptom-requests";
 import { createFileRoute } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { z } from "zod";
-import { BadgeCheck, Eye, Loader2, Share2, ShieldCheck, StopCircle } from "lucide-react";
+import { BadgeCheck, ChevronDown, Eye, Loader2, MessageSquareText, Share2, ShieldCheck, StopCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { activeScope } from "@/lib/active-person";
@@ -16,7 +17,7 @@ import { findDoctorByCode, listMyShares, shareWithDoctor, stopSharing, type MySh
 
 export const Route = createFileRoute("/_authenticated/share")({
   validateSearch: z.object({ code: z.string().max(20).optional() }),
-  head: () => ({ meta: [{ title: "Share with doctor · AI Lab Report Explainer" }, { name: "description", content: "Share reports and symptoms with the doctor you're seeing, and stop any time." }] }),
+  head: () => ({ meta: [{ title: "Share with doctor · CareThread" }, { name: "description", content: "Share reports and symptoms with the doctor you're seeing, and stop any time." }] }),
   component: SharePage,
 });
 
@@ -30,9 +31,26 @@ function SharePage() {
         <h1 className="flex items-center gap-3 text-3xl font-semibold tracking-tight"><Share2 className="size-7 text-primary" aria-hidden />Share with your doctor</h1>
         <p className="text-lg text-muted-foreground">Ask your doctor for their clinic code, or scan the QR code at their clinic. You choose whose records and what to share, and you can stop at any time.</p>
       </div>
+      <DoctorQuestionsSection />
       <NewShare initialCode={fromQr ?? ""} />
       <MyShares />
     </div>
+  );
+}
+
+/** Doctors' questions waiting for an answer, one box per person (you or a family member). */
+function DoctorQuestionsSection() {
+  const { user } = Route.useRouteContext();
+  const { data: open = [] } = useQuery(openRequestsQuery(user.id));
+  // People stay on screen for this visit, so the "sent" confirmation doesn't vanish when the last answer goes.
+  const [people, setPeople] = useState<string[]>([]);
+  useEffect(() => { setPeople(p => [...p, ...[...new Set(open.map(r => r.member_id ?? "me"))].filter(k => !p.includes(k))]); }, [open]);
+  if (!people.length) return null;
+  return (
+    <section id="doctor-questions" aria-labelledby="doctor-questions-heading" className="scroll-mt-24 space-y-3">
+      <h2 id="doctor-questions-heading" className="text-2xl font-semibold">Questions from your doctor</h2>
+      {people.map(k => <DoctorQuestions key={k} requests={open.filter(r => (r.member_id ?? "me") === k)} />)}
+    </section>
   );
 }
 
@@ -147,11 +165,18 @@ function MyShares() {
   );
 }
 
+const SHOW_ACCESS_LOG = false;
+
 function ShareRow({ s }: { s: MyShare }) {
   const qc = useQueryClient();
   const stop = useServerFn(stopSharing);
   const m = useMutation({ mutationFn: async () => { const r = await stop({ data: { share_id: s.id } }); if (!r.ok) throw new Error("Could not stop sharing. Please try again."); }, onSuccess: () => qc.invalidateQueries({ queryKey: ["my-shares"] }) });
   const [showLog, setShowLog] = useState(false);
+  const [showAnswers, setShowAnswers] = useState(false);
+  const { user } = Route.useRouteContext();
+  const { data: answered = [] } = useQuery(answeredQuestionsQuery(user.id));
+  const mine = answered.filter(a => a.share_id === s.id);
+  const answerCount = mine.reduce((n, a) => n + a.answers.length, 0);
   const active = s.state === "active";
   return (
     <li className={`space-y-2 rounded-2xl border border-border p-4 ${active ? "bg-card" : "bg-muted/50"}`}>
@@ -166,8 +191,28 @@ function ShareRow({ s }: { s: MyShare }) {
         </div>
         {active && <Button variant="outline" onClick={() => m.mutate()} disabled={m.isPending} className="text-destructive">{m.isPending ? <Loader2 className="size-4 animate-spin" aria-hidden /> : <StopCircle className="size-4" aria-hidden />}Stop sharing</Button>}
       </div>
-      {s.access.length > 0 && <Button variant="ghost" size="sm" onClick={() => setShowLog(v => !v)}><Eye className="size-4" aria-hidden />{showLog ? "Hide" : "See"} when the doctor looked</Button>}
-      {showLog && <ul className="space-y-1 pl-2 text-sm">{s.access.map((a, i) => <li key={i}>{a.action} · {a.at ? new Date(a.at).toLocaleString("en-IN") : ""}</li>)}</ul>}
+      {/* Hidden for now (owner's call, 22 Dec 2026): the log is still written, just not shown. Set SHOW_ACCESS_LOG to bring it back. */}
+      {SHOW_ACCESS_LOG && s.access.length > 0 && <Button variant="ghost" size="sm" onClick={() => setShowLog(v => !v)}><Eye className="size-4" aria-hidden />{showLog ? "Hide" : "See"} when the doctor looked</Button>}
+      {SHOW_ACCESS_LOG && showLog && <ul className="space-y-1 pl-2 text-sm">{s.access.map((a, i) => <li key={i}>{a.action} · {a.at ? new Date(a.at).toLocaleString("en-IN") : ""}</li>)}</ul>}
+      {mine.length > 0 && (
+        <div className="rounded-xl border border-border">
+          <button type="button" aria-expanded={showAnswers} onClick={() => setShowAnswers(v => !v)} className="flex w-full items-center gap-3 p-3 text-left">
+            <MessageSquareText className="size-4 shrink-0 text-primary" aria-hidden />
+            <span className="min-w-0 flex-1"><span className="block font-medium">Your answers to {s.doctor.full_name}'s questions</span><span className="block text-sm text-muted-foreground">{answerCount} answer{answerCount === 1 ? "" : "s"} · latest {dateText(mine[0]!.completed_at)}</span></span>
+            <ChevronDown className={`size-4 shrink-0 text-muted-foreground transition-transform ${showAnswers ? "rotate-180" : ""}`} aria-hidden />
+          </button>
+          {showAnswers && (
+            <div className="divide-y divide-border border-t border-border">
+              {mine.map(a => (
+                <div key={a.id} className="space-y-2 p-3">
+                  <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Sent {dateText(a.completed_at)}</p>
+                  <dl className="space-y-2">{a.answers.map((x, i) => <div key={i}><dt className="text-sm text-muted-foreground">{x.question}</dt><dd>{x.answer}</dd></div>)}</dl>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
       {m.error && <p role="alert" className="text-destructive">{m.error.message}</p>}
     </li>
   );

@@ -31,6 +31,7 @@ import { Route as AuthenticatedSymptomsRouteImport } from './routes/_authenticat
 import { Route as AuthenticatedTrendsRouteImport } from './routes/_authenticated/trends'
 import { Route as AuthenticatedUploadRouteImport } from './routes/_authenticated/upload'
 import { Route as DoctorIndexRouteImport } from './routes/doctor/index'
+import { Route as DoctorClinicCodeRouteImport } from './routes/doctor/clinic-code'
 import { Route as DoctorJoinRouteImport } from './routes/doctor/join'
 import { Route as AuthenticatedAdminDoctorsRouteImport } from './routes/_authenticated/admin.doctors'
 import { Route as AuthenticatedInsightsReportIdRouteImport } from './routes/_authenticated/insights_.$reportId'
@@ -147,6 +148,11 @@ const DoctorIndexRoute = DoctorIndexRouteImport.update({
   path: '/',
   getParentRoute: () => DoctorRouteRoute,
 } as any)
+const DoctorClinicCodeRoute = DoctorClinicCodeRouteImport.update({
+  id: '/clinic-code',
+  path: '/clinic-code',
+  getParentRoute: () => DoctorRouteRoute,
+} as any)
 const DoctorJoinRoute = DoctorJoinRouteImport.update({
   id: '/join',
   path: '/join',
@@ -203,6 +209,7 @@ export interface FileRoutesByFullPath {
   '/symptoms': typeof AuthenticatedSymptomsRoute
   '/trends': typeof AuthenticatedTrendsRoute
   '/upload': typeof AuthenticatedUploadRoute
+  '/doctor/clinic-code': typeof DoctorClinicCodeRoute
   '/doctor/join': typeof DoctorJoinRoute
   '/doctor/': typeof DoctorIndexRoute
   '/admin/doctors': typeof AuthenticatedAdminDoctorsRoute
@@ -231,6 +238,7 @@ export interface FileRoutesByTo {
   '/symptoms': typeof AuthenticatedSymptomsRoute
   '/trends': typeof AuthenticatedTrendsRoute
   '/upload': typeof AuthenticatedUploadRoute
+  '/doctor/clinic-code': typeof DoctorClinicCodeRoute
   '/doctor/join': typeof DoctorJoinRoute
   '/doctor': typeof DoctorIndexRoute
   '/admin/doctors': typeof AuthenticatedAdminDoctorsRoute
@@ -262,6 +270,7 @@ export interface FileRoutesById {
   '/_authenticated/symptoms': typeof AuthenticatedSymptomsRoute
   '/_authenticated/trends': typeof AuthenticatedTrendsRoute
   '/_authenticated/upload': typeof AuthenticatedUploadRoute
+  '/doctor/clinic-code': typeof DoctorClinicCodeRoute
   '/doctor/join': typeof DoctorJoinRoute
   '/doctor/': typeof DoctorIndexRoute
   '/_authenticated/admin/doctors': typeof AuthenticatedAdminDoctorsRoute
@@ -293,6 +302,7 @@ export interface FileRouteTypes {
     | '/symptoms'
     | '/trends'
     | '/upload'
+    | '/doctor/clinic-code'
     | '/doctor/join'
     | '/doctor/'
     | '/admin/doctors'
@@ -321,6 +331,7 @@ export interface FileRouteTypes {
     | '/symptoms'
     | '/trends'
     | '/upload'
+    | '/doctor/clinic-code'
     | '/doctor/join'
     | '/doctor'
     | '/admin/doctors'
@@ -351,6 +362,7 @@ export interface FileRouteTypes {
     | '/_authenticated/symptoms'
     | '/_authenticated/trends'
     | '/_authenticated/upload'
+    | '/doctor/clinic-code'
     | '/doctor/join'
     | '/doctor/'
     | '/_authenticated/admin/doctors'
@@ -529,6 +541,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DoctorIndexRouteImport
       parentRoute: typeof DoctorRouteRoute
     }
+    '/doctor/clinic-code': {
+      id: '/doctor/clinic-code'
+      path: '/clinic-code'
+      fullPath: '/doctor/clinic-code'
+      preLoaderRoute: typeof DoctorClinicCodeRouteImport
+      parentRoute: typeof DoctorRouteRoute
+    }
     '/doctor/join': {
       id: '/doctor/join'
       path: '/join'
@@ -614,12 +633,14 @@ const AuthenticatedRouteRouteWithChildren =
   AuthenticatedRouteRoute._addFileChildren(AuthenticatedRouteRouteChildren)
 
 interface DoctorRouteRouteChildren {
+  DoctorClinicCodeRoute: typeof DoctorClinicCodeRoute
   DoctorJoinRoute: typeof DoctorJoinRoute
   DoctorIndexRoute: typeof DoctorIndexRoute
   DoctorPatientsShareIdRoute: typeof DoctorPatientsShareIdRoute
 }
 
 const DoctorRouteRouteChildren: DoctorRouteRouteChildren = {
+  DoctorClinicCodeRoute: DoctorClinicCodeRoute,
   DoctorJoinRoute: DoctorJoinRoute,
   DoctorIndexRoute: DoctorIndexRoute,
   DoctorPatientsShareIdRoute: DoctorPatientsShareIdRoute,

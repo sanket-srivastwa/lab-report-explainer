@@ -13,9 +13,9 @@ import { ProfileCaution } from "@/components/profile-caution";
 export const Route = createFileRoute("/_authenticated/insights")({
   validateSearch: insightsSearch,
   head: () => ({ meta: [
-    { title: "Insights · AI Lab Report Explainer" },
+    { title: "Insights · CareThread" },
     { name: "description", content: "How your lab results connect across every report, likely causes and the tests that would help." },
-    { property: "og:title", content: "Insights · AI Lab Report Explainer" },
+    { property: "og:title", content: "Insights · CareThread" },
     { property: "og:description", content: "How your lab results connect across every report, likely causes and the tests that would help." },
     { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" },
   ] }),

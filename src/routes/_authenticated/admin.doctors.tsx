@@ -9,7 +9,7 @@ import { listDoctorsForReview, reviewDoctor, type ReviewItem } from "@/lib/docto
 
 /** Owner only (role "admin"): verify doctors against the medical register before they can see patients. */
 export const Route = createFileRoute("/_authenticated/admin/doctors")({
-  head: () => ({ meta: [{ title: "Verify doctors · AI Lab Report Explainer" }] }),
+  head: () => ({ meta: [{ title: "Verify doctors · CareThread" }] }),
   component: AdminDoctors,
 });
 
