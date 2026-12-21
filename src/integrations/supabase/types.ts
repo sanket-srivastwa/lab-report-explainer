@@ -405,6 +405,74 @@ export type Database = {
           },
         ]
       }
+      symptom_requests: {
+        Row: {
+          completed_at: string | null
+          created_at: string | null
+          doctor_name: string
+          doctor_user_id: string
+          id: string
+          member_id: string | null
+          message: string | null
+          patient_name: string
+          patient_user_id: string
+          share_id: string
+          status: string
+          symptom_check_id: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          completed_at?: string | null
+          created_at?: string | null
+          doctor_name: string
+          doctor_user_id: string
+          id?: string
+          member_id?: string | null
+          message?: string | null
+          patient_name: string
+          patient_user_id: string
+          share_id: string
+          status?: string
+          symptom_check_id?: string | null
+        }
+        Update: {
+          completed_at?: string | null
+          created_at?: string | null
+          doctor_name?: string
+          doctor_user_id?: string
+          id?: string
+          member_id?: string | null
+          message?: string | null
+          patient_name?: string
+          patient_user_id?: string
+          share_id?: string
+          status?: string
+          symptom_check_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "symptom_requests_member_id_fkey"
+            columns: ["member_id"]
+            isOneToOne: false
+            referencedRelation: "family_members"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "symptom_requests_share_id_fkey"
+            columns: ["share_id"]
+            isOneToOne: false
+            referencedRelation: "doctor_shares"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "symptom_requests_symptom_check_id_fkey"
+            columns: ["symptom_check_id"]
+            isOneToOne: false
+            referencedRelation: "symptom_checks"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       test_aliases: {
         Row: {
           alias: string
@@ -474,6 +542,7 @@ export type Database = {
         Args: { p_member_id: string; p_report_id: string; p_user_id: string }
         Returns: boolean
       }
+      doctor_requested_check: { Args: { p_check_id: string }; Returns: boolean }
     }
     Enums: {
       [_ in never]: never
