@@ -76,6 +76,146 @@ export type Database = {
         }
         Relationships: []
       }
+      doctor_profiles: {
+        Row: {
+          city: string
+          clinic_name: string
+          council: string
+          created_at: string | null
+          full_name: string
+          phone: string | null
+          registration_number: string
+          registration_year: number | null
+          rejection_reason: string | null
+          reviewed_at: string | null
+          share_code: string | null
+          specialty: string
+          status: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          city: string
+          clinic_name: string
+          council: string
+          created_at?: string | null
+          full_name: string
+          phone?: string | null
+          registration_number: string
+          registration_year?: number | null
+          rejection_reason?: string | null
+          reviewed_at?: string | null
+          share_code?: string | null
+          specialty: string
+          status?: string
+          user_id: string
+        }
+        Update: {
+          city?: string
+          clinic_name?: string
+          council?: string
+          created_at?: string | null
+          full_name?: string
+          phone?: string | null
+          registration_number?: string
+          registration_year?: number | null
+          rejection_reason?: string | null
+          reviewed_at?: string | null
+          share_code?: string | null
+          specialty?: string
+          status?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      doctor_shares: {
+        Row: {
+          created_at: string | null
+          doctor_user_id: string
+          expires_at: string | null
+          id: string
+          include_symptoms: boolean
+          last_viewed_at: string | null
+          member_id: string | null
+          patient_name: string
+          patient_user_id: string
+          profile_snapshot: Json | null
+          report_ids: string[] | null
+          revoked_at: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string | null
+          doctor_user_id: string
+          expires_at?: string | null
+          id?: string
+          include_symptoms?: boolean
+          last_viewed_at?: string | null
+          member_id?: string | null
+          patient_name: string
+          patient_user_id: string
+          profile_snapshot?: Json | null
+          report_ids?: string[] | null
+          revoked_at?: string | null
+        }
+        Update: {
+          created_at?: string | null
+          doctor_user_id?: string
+          expires_at?: string | null
+          id?: string
+          include_symptoms?: boolean
+          last_viewed_at?: string | null
+          member_id?: string | null
+          patient_name?: string
+          patient_user_id?: string
+          profile_snapshot?: Json | null
+          report_ids?: string[] | null
+          revoked_at?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "doctor_shares_member_id_fkey"
+            columns: ["member_id"]
+            isOneToOne: false
+            referencedRelation: "family_members"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      family_members: {
+        Row: {
+          created_at: string | null
+          health_profile: Json | null
+          id: string
+          name: string
+          relationship: string
+          report_names: string[]
+          updated_at: string | null
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string | null
+          health_profile?: Json | null
+          id?: string
+          name: string
+          relationship: string
+          report_names?: string[]
+          updated_at?: string | null
+          user_id: string
+        }
+        Update: {
+          created_at?: string | null
+          health_profile?: Json | null
+          id?: string
+          name?: string
+          relationship?: string
+          report_names?: string[]
+          updated_at?: string | null
+          user_id?: string
+        }
+        Relationships: []
+      }
       reports: {
         Row: {
           created_at: string | null
@@ -123,7 +263,15 @@ export type Database = {
           title?: string | null
           user_id?: string
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "reports_member_id_fkey"
+            columns: ["member_id"]
+            isOneToOne: false
+            referencedRelation: "family_members"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       results: {
         Row: {
@@ -182,6 +330,81 @@ export type Database = {
           },
         ]
       }
+      share_access_log: {
+        Row: {
+          action: string
+          created_at: string | null
+          doctor_user_id: string
+          id: string
+          report_id: string | null
+          share_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          action: string
+          created_at?: string | null
+          doctor_user_id: string
+          id?: string
+          report_id?: string | null
+          share_id: string
+        }
+        Update: {
+          action?: string
+          created_at?: string | null
+          doctor_user_id?: string
+          id?: string
+          report_id?: string | null
+          share_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "share_access_log_share_id_fkey"
+            columns: ["share_id"]
+            isOneToOne: false
+            referencedRelation: "doctor_shares"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      symptom_checks: {
+        Row: {
+          answers: NonNullable<Json>
+          complaint: string
+          created_at: string | null
+          id: string
+          member_id: string | null
+          result: Json | null
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          answers?: NonNullable<Json>
+          complaint: string
+          created_at?: string | null
+          id?: string
+          member_id?: string | null
+          result?: Json | null
+          user_id: string
+        }
+        Update: {
+          answers?: NonNullable<Json>
+          complaint?: string
+          created_at?: string | null
+          id?: string
+          member_id?: string | null
+          result?: Json | null
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "symptom_checks_member_id_fkey"
+            columns: ["member_id"]
+            isOneToOne: false
+            referencedRelation: "family_members"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       test_aliases: {
         Row: {
           alias: string
@@ -223,12 +446,34 @@ export type Database = {
         }
         Relationships: []
       }
+      user_roles: {
+        Row: {
+          created_at: string | null
+          role: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string | null
+          role: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string | null
+          role?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
     }
     Views: {
       [_ in never]: never
     }
     Functions: {
-      [_ in never]: never
+      doctor_can_see: {
+        Args: { p_member_id: string; p_report_id: string; p_user_id: string }
+        Returns: boolean
+      }
     }
     Enums: {
       [_ in never]: never
