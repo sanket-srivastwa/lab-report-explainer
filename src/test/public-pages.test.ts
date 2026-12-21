@@ -10,6 +10,6 @@ describe("Public pages", () => {
     for (const { to } of FOOTER_LINKS) expect(tree, to).toContain(`fullPath: '${to}'`);
   });
   it("builds email links with an encoded subject", () => {
-    expect(mailto("AI Lab Report Explainer: question")).toBe(`mailto:${CONTACT_EMAIL}?subject=AI%20Lab%20Report%20Explainer%3A%20question`);
+    expect(mailto("CareThread: question")).toBe(`mailto:${CONTACT_EMAIL}?subject=CareThread%3A%20question`);
   });
 });

@@ -8,13 +8,14 @@ import { DAILY_LIMITS, LIMIT_MESSAGE, readUsage, takeOne, usageDay, type UsageBu
  * If the counter itself can't be reached, the request is allowed (logged), so a Supabase hiccup
  * doesn't block people.
  */
-export async function takeQuota(userId: string, bucket: UsageBucket): Promise<{ ok: true } | { ok: false; error: string }> {
+/** consent: false for doctors, whose AI use is on records patients already agreed to have read by AI. */
+export async function takeQuota(userId: string, bucket: UsageBucket, { consent = true }: { consent?: boolean } = {}): Promise<{ ok: true } | { ok: false; error: string }> {
   try {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { data, error } = await supabaseAdmin.auth.admin.getUserById(userId);
     if (error || !data.user) throw new Error(error?.message ?? "user not found");
     // No AI work until the user has agreed to how reports are read.
-    if (!hasAiConsent(data.user.user_metadata)) return { ok: false, error: CONSENT_REQUIRED_MESSAGE };
+    if (consent && !hasAiConsent(data.user.user_metadata)) return { ok: false, error: CONSENT_REQUIRED_MESSAGE };
     const meta = (data.user.app_metadata ?? {}) as Record<string, unknown>;
     const next = takeOne(readUsage(meta, usageDay()), bucket);
     if (!next) {

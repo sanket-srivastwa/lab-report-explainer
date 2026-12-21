@@ -14,8 +14,8 @@ afterEach(cleanup);
 describe("Health picture layout", () => {
   it("opens only the first finding, has no 'Not on file yet', and folds the rest", () => {
     const qc = new QueryClient();
-    qc.setQueryData(["trend-points"], [row("Haemoglobin", "2026-03-01", 11.8, 12, 15.5), row("Haemoglobin", "2026-07-01", 12.4, 12.5, 15.5), row("TSH", "2026-07-01", 6.2, 0.4, 4)]);
-    qc.setQueryData(["health-records"], []);
+    qc.setQueryData(["trend-points", "me"], [row("Haemoglobin", "2026-03-01", 11.8, 12, 15.5), row("Haemoglobin", "2026-07-01", 12.4, 12.5, 15.5), row("TSH", "2026-07-01", 6.2, 0.4, 4)]);
+    qc.setQueryData(["health-records", "me"], []);
     render(<QueryClientProvider client={qc}><HealthPicturePage /></QueryClientProvider>);
     const toggles = screen.getAllByRole("button", { expanded: true }).concat(screen.getAllByRole("button", { expanded: false })).filter(b => b.getAttribute("aria-controls")?.startsWith("finding-"));
     expect(toggles).toHaveLength(2);

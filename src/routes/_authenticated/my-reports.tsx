@@ -10,7 +10,7 @@ import { ReportDetails } from "@/components/report-details";
 import { trendsQuery } from "@/lib/trends-query";
 import { reportQuery, resultsQuery, historyQuery } from "@/lib/report-queries";
 import { selectedReportId } from "@/lib/reports-overview";
-import { OwnerCheck } from "@/components/owner-check";
+import { OwnerCheckGate } from "@/components/owner-check";
 import { MissingDates } from "@/components/report-fixes";
 
 export const Route = createFileRoute("/_authenticated/my-reports")({
@@ -21,18 +21,18 @@ export const Route = createFileRoute("/_authenticated/my-reports")({
   loaderDeps: ({ search }) => ({ report: search.report }),
   head: () => ({
     meta: [
-      { title: "My reports · AI Lab Report Explainer" },
+      { title: "My reports · CareThread" },
       { name: "description", content: "Review all your uploaded lab reports, compare results over time and open report details inline." },
-      { property: "og:title", content: "My reports · AI Lab Report Explainer" },
+      { property: "og:title", content: "My reports · CareThread" },
       { property: "og:description", content: "Review all your uploaded lab reports, compare results over time and open report details inline." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
     ],
   }),
   loader: async ({ context, deps }) => {
-    const [reports] = await Promise.all([context.queryClient.ensureQueryData(reportsQuery), context.queryClient.ensureQueryData(trendsQuery)]);
+    const [reports] = await Promise.all([context.queryClient.ensureQueryData(reportsQuery()), context.queryClient.ensureQueryData(trendsQuery())]);
     const selected = selectedReportId(reports, deps.report);
-    if (selected) await Promise.all([context.queryClient.ensureQueryData(reportQuery(selected)), context.queryClient.ensureQueryData(resultsQuery(selected)), context.queryClient.ensureQueryData(historyQuery)]);
+    if (selected) await Promise.all([context.queryClient.ensureQueryData(reportQuery(selected)), context.queryClient.ensureQueryData(resultsQuery(selected)), context.queryClient.ensureQueryData(historyQuery())]);
   },
   pendingComponent: ReportsLoading,
   errorComponent: ReportsError,
@@ -42,11 +42,11 @@ export const Route = createFileRoute("/_authenticated/my-reports")({
 function ReportsPage() {
   const search = Route.useSearch();
   const navigate = Route.useNavigate();
-  const { data: reports } = useSuspenseQuery({ ...reportsQuery, refetchInterval: q => q.state.data?.some(r => r.status === "processing") ? 3000 : false });
+  const { data: reports } = useSuspenseQuery({ ...reportsQuery(), refetchInterval: q => q.state.data?.some(r => r.status === "processing") ? 3000 : false });
   const processing = reports.some(r => r.status === "processing");
-  const { data: rows } = useSuspenseQuery({ ...trendsQuery, refetchInterval: processing ? 3000 : false });
+  const { data: rows } = useSuspenseQuery({ ...trendsQuery(), refetchInterval: processing ? 3000 : false });
   const undated = reports.filter(r => r.status === "done" && !r.report_date).length;
-  return <div className="space-y-6"><MissingDates count={undated} />{reports.length > 0 && <OwnerCheck />}<ReportsOverview reports={reports} rows={rows} {...(search.report ? { requested: search.report } : {})} onSelect={report => { void navigate({ to: ".", search: report ? { report } : {}, replace: true }); }} renderDetails={id => <Suspense fallback={<ReportsLoading />}><ReportDetails key={id} reportId={id} inline {...(search.filter ? { filterValue: search.filter } : {})} onFilterChange={filter => { void navigate({ to: ".", search: { report: id, ...(filter !== "all" ? { filter } : {}) }, replace: true }); }} /></Suspense>} /></div>;
+  return <div className="space-y-6"><MissingDates count={undated} /><OwnerCheckGate reports={reports} /><ReportsOverview reports={reports} rows={rows} {...(search.report ? { requested: search.report } : {})} onSelect={report => { void navigate({ to: ".", search: report ? { report } : {}, replace: true }); }} renderDetails={id => <Suspense fallback={<ReportsLoading />}><ReportDetails key={id} reportId={id} inline {...(search.filter ? { filterValue: search.filter } : {})} onFilterChange={filter => { void navigate({ to: ".", search: { report: id, ...(filter !== "all" ? { filter } : {}) }, replace: true }); }} /></Suspense>} /></div>;
 }
 
 function ReportsError({ error, reset }: ErrorComponentProps) {

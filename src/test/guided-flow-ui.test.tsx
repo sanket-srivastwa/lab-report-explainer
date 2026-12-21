@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const { ask } = vi.hoisted(() => ({ ask: vi.fn() }));
 vi.mock("@tanstack/react-start", () => ({ useServerFn: () => ask }));
 vi.mock("@/lib/symptom-checker.functions", () => ({ nextQuestion: vi.fn() }));
+vi.mock("@/lib/symptom-requests.functions", () => ({ answerSymptomRequest: vi.fn() }));
 vi.mock("@/lib/doctors.functions", () => ({ findDoctors: vi.fn() }));
 vi.mock("@tanstack/react-router", () => ({ Link: ({ children, to }: { children: React.ReactNode; to: string }) => <a href={to}>{children}</a> }));
 import { GetStarted } from "@/components/get-started";
@@ -66,39 +67,58 @@ describe("Symptom check after an upload", () => {
     expect(within(glance).getByText(/10.4 g\/dL/)).toBeInTheDocument();
     expect(within(glance).getByText("Below range")).toBeInTheDocument();
     expect(within(glance).getByText("Low haemoglobin fits with your breathlessness on stairs.")).toBeInTheDocument();
-    // Causes and tests live on the Insights page, not here.
-    expect(screen.queryByRole("heading", { name: "Likely causes" })).toBeNull();
-    expect(screen.queryByRole("heading", { name: "Tests that would settle it" })).toBeNull();
-    expect(screen.queryByRole("link", { name: "See health picture" })).toBeNull();
-    expect(screen.getByRole("link", { name: /Go to Insights/ })).toHaveAttribute("href", "/insights");
+    // The top causes are shown on the result, with the evidence in words; Insights is linked for the wider view.
+    const causes = screen.getByRole("heading", { name: "What might be going on" }).closest("section")!;
+    expect(within(causes).getByText("Iron deficiency")).toBeInTheDocument();
+    expect(within(causes).getByText("Moderate evidence")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "What to do next" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Share with my doctor/ })).toHaveAttribute("href", "/share");
+    expect(screen.getByRole("link", { name: /See causes across all your reports/ })).toHaveAttribute("href", "/insights");
+    expect(screen.queryByText(/isn't saved yet/)).toBeNull();
   });
 });
 
-describe("Start over", () => {
-  it("can be undone until the new check gets an answer", async () => {
+describe("Coming back to the page", () => {
+  it("offers to continue an unfinished check instead of jumping back in", async () => {
+    ask.mockResolvedValueOnce(question("Do you get breathless on stairs?")).mockResolvedValueOnce(question("Since when?"));
+    const first = render(<SymptomChecker />);
+    fireEvent.change(screen.getByLabelText("What's bothering you most?"), { target: { value: "Tired" } });
+    fireEvent.click(screen.getByRole("button", { name: "Start with this" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Yes" }));
+    await screen.findByRole("heading", { name: "Since when?" });
+    first.unmount();
+    render(<SymptomChecker />);
+    expect(await screen.findByText("You have a check in progress")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Start from my reports" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /Continue/ }));
+    expect(await screen.findByRole("heading", { name: "Since when?" })).toBeInTheDocument();
+  });
+
+  it("opens on the start screen after a finished check, with New check on the result", async () => {
     ask.mockResolvedValueOnce(result(focus));
-    render(<SymptomChecker reportId={REPORT} />);
-    passScreen();
+    const first = render(<SymptomChecker reportId={REPORT} />);
     await screen.findByRole("heading", { name: "Your report at a glance" });
-    fireEvent.click(screen.getByRole("button", { name: "Start over" }));
+    fireEvent.click(screen.getByRole("button", { name: /New check/ }));
+    first.unmount();
+    render(<SymptomChecker />);
+    expect(screen.getByRole("button", { name: "Start from my reports" })).toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Your report at a glance" })).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Go back to my last check" }));
-    expect(screen.getByRole("heading", { name: "Your report at a glance" })).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Go back to my last check" })).toBeNull();
+    expect(screen.queryByText("You have a check in progress")).toBeNull();
   });
 });
 
 describe("Symptom check without any reports", () => {
-  it("hides 'Start from my reports' and leads with the tests to get done", async () => {
+  it("hides 'Start from my reports' and lists the tests to consider", async () => {
     ask.mockResolvedValueOnce(result(null));
     render(<SymptomChecker hasReports={false} />);
     expect(screen.queryByRole("button", { name: "Start from my reports" })).toBeNull();
     fireEvent.change(screen.getByLabelText("What's bothering you most?"), { target: { value: "Tired all the time" } });
     fireEvent.click(screen.getByRole("button", { name: "Start with this" }));
     passScreen();
-    await screen.findByRole("heading", { name: "Tests to get done" });
+    await screen.findByRole("heading", { name: "Tests to consider" });
     const headings = screen.getAllByRole("heading", { level: 2 }).map(h => h.textContent);
-    expect(headings[0]).toBe("Tests to get done");
+    expect(headings.slice(0, 2)).toEqual(["What might be going on", "What to do next"]);
+    expect(screen.queryByRole("link", { name: /See causes across all your reports/ })).toBeNull();
     expect(screen.queryByRole("heading", { name: "Your report at a glance" })).toBeNull();
   });
 });

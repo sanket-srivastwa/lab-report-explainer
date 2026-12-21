@@ -7,7 +7,7 @@ import { readProfile } from "@/lib/patient-profile";
 const safePath = (v: unknown) => typeof v === "string" && v.startsWith("/") && !v.startsWith("//") && !v.startsWith("/about-you") ? v : "/my-reports";
 
 export const Route = createFileRoute("/_authenticated/about-you")({
-  head: () => ({ meta: [{ title: "About you · AI Lab Report Explainer" }] }),
+  head: () => ({ meta: [{ title: "About you · CareThread" }] }),
   validateSearch: (search: Record<string, unknown>): { redirect?: string } => typeof search["redirect"] === "string" ? { redirect: search["redirect"] } : {},
   component: AboutYouPage,
 });

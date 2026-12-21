@@ -9,9 +9,13 @@ import { DoctorFinder } from "@/components/doctor-finder";
 import { Urgent } from "@/components/symptom-checker";
 import { askHealthChat } from "@/lib/health-chat.functions";
 import { MAX_CHAT_HISTORY, MAX_CHAT_TEXT, reportIdFromPath, type ChatAction, type ChatMessage, type ChatTurn } from "@/lib/health-chat";
+import { activeScope, memberArg } from "@/lib/active-person";
+import { personKey } from "@/lib/family";
 
 type Entry = { role: "user"; text: string } | { role: "assistant"; turn: ChatTurn } | { role: "error"; text: string };
-const STORE = "health-chat:v1";
+// One conversation per person on the account.
+const STORE_BASE = "health-chat:v1";
+const storeKey = () => `${STORE_BASE}:${personKey(activeScope().personId)}`;
 const STARTERS = [
   "What stands out in my latest report?",
   "Explain the words in this report I may not know",
@@ -28,7 +32,7 @@ export function toMessages(entries: Entry[]): ChatMessage[] {
 }
 
 function load(): Entry[] {
-  try { const v = JSON.parse(sessionStorage.getItem(STORE) ?? "[]"); return Array.isArray(v) ? v as Entry[] : []; } catch { return []; }
+  try { const v = JSON.parse(sessionStorage.getItem(storeKey()) ?? "[]"); return Array.isArray(v) ? v as Entry[] : []; } catch { return []; }
 }
 
 /** Floating "Ask" button on every signed-in page, opening a chat about the user's reports and health. */
@@ -45,7 +49,7 @@ export function HealthChat() {
   const [doctors, setDoctors] = useState<string[] | null>(null);
   const endRef = useRef<HTMLDivElement>(null);
 
-  useEffect(() => { try { sessionStorage.setItem(STORE, JSON.stringify(entries.slice(-40))); } catch { /* storage full or blocked */ } }, [entries]);
+  useEffect(() => { try { sessionStorage.setItem(storeKey(), JSON.stringify(entries.slice(-40))); } catch { /* storage full or blocked */ } }, [entries]);
   useEffect(() => { endRef.current?.scrollIntoView({ block: "end" }); }, [entries, busy, open]);
 
   function run(a: ChatAction) {
@@ -64,7 +68,7 @@ export function HealthChat() {
     const next: Entry[] = [...base.filter(e => e.role !== "error"), { role: "user", text: msg }];
     setEntries(next); setText(""); setBusy(true);
     try {
-      const r = await ask({ data: { messages: toMessages(next), report_id: reportId } });
+      const r = await ask({ data: { messages: toMessages(next), report_id: reportId, ...memberArg() } });
       if (!r.ok) { setEntries([...next, { role: "error", text: r.error }]); return; }
       setEntries([...next, { role: "assistant", turn: r.turn }]);
       // The agent moves the user only when they asked to go somewhere (checked on the server).

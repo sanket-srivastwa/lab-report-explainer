@@ -5,42 +5,70 @@ import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { CONFIDENT, type Detection } from "@/lib/detect-record";
 import { RECORD_TYPES } from "@/lib/records";
-import { displayName } from "@/lib/profile";
-import { profilePayload, readProfile } from "@/lib/patient-profile";
-import { checkSamePerson, mismatchText, nameTokens, readReportNames, REPORT_NAMES_KEY, type Mismatch, type ReportPatient } from "@/lib/same-person";
+import { fromPersonKey, MAX_FAMILY_MEMBERS, peopleOf, personKey } from "@/lib/family";
+import { checkSamePerson, matchPerson, mismatchText, nameTokens, readReportNames, REPORT_NAMES_KEY, type Mismatch, type PersonMatch, type ReportPatient } from "@/lib/same-person";
 
 export type DetectResult =
-  | { ok: true; detection: Omit<Detection, "patient">; confident: boolean }
+  | { ok: true; detection: Omit<Detection, "patient">; confident: boolean; moved?: Moved }
   | { ok: false; error: string; limited?: true }
-  /** The report is someone else's: it has been deleted (row and file). */
+  /** The report is about nobody on the account: it has been deleted (row and file). */
   | { ok: false; error: string; mismatch: Mismatch; discarded: true };
 
+/** The report was filed under another person on the account (member null = the account holder). */
+export type Moved = { member_id: string | null; name: string };
+
 /**
- * Guardrail: a report about someone else is removed straight away, before it is read, so it
- * can't mix into this user's trends, insights or symptom check. Names on kept reports are
- * remembered (auth metadata) so later uploads are compared with them too.
+ * Guardrail: every report must belong to someone on the account. It is compared with everyone
+ * (the holder and their family members). If it is clearly another family member's, it is moved
+ * to them; if it fits nobody, it is removed before it is read, so it can't mix into anyone's
+ * trends, insights or symptom check. Names on kept reports are remembered for later uploads.
  */
-export async function samePersonGuard(supabase: SupabaseClient<Database>, report: { id: string; file_path: string }, patient: ReportPatient | null | undefined, label: string, mine = false): Promise<DetectResult | null> {
+export async function samePersonGuard(
+  supabase: SupabaseClient<Database>, userId: string,
+  report: { id: string; file_path: string; member_id: string | null },
+  patient: ReportPatient | null | undefined, label: string, mine = false,
+): Promise<{ blocked: DetectResult } | { moved?: Moved } | null> {
   if (!patient) return null;
-  const { data } = await supabase.auth.getUser();
-  const meta: Record<string, unknown> = data.user?.user_metadata ?? {};
-  const account = displayName(meta) || null;
-  const known = readReportNames(meta);
-  const profile = profilePayload(readProfile(meta));
-  // "It's mine": the user confirmed this report is theirs after a removal; trust them and learn the name.
-  const mismatch = mine ? null : checkSamePerson(patient, { names: [account, ...known].filter((n): n is string => !!n), sex: profile?.sex === "male" || profile?.sex === "female" ? profile.sex : null, age_years: profile?.age_years ?? null });
-  if (mismatch) {
+  const { loadFamily, loadPerson, rememberMemberName } = await import("@/lib/family.server");
+  const me = await loadPerson(supabase, userId, null);
+  const family = await loadFamily(supabase, userId);
+  const people = peopleOf({ names: me?.names ?? [], profile: me?.profile ?? null }, family);
+  const chosenKey = personKey(report.member_id);
+  const nameOf = (key: string) => key === "me" ? (me?.name ?? "you") : family.find(m => m.id === key)?.name ?? "this person";
+  const match: PersonMatch = mine ? { kind: "chosen", personId: chosenKey } : matchPerson(patient, people, chosenKey);
+
+  if (match.kind === "none") {
+    const chosen = people.find(x => x.id === chosenKey);
+    const mismatch: Mismatch = (chosen && checkSamePerson(patient, chosen)) || { reason: "name", on_report: patient.name?.trim() || "someone else" };
     await supabase.from("reports").delete().eq("id", report.id);
     const { error } = await supabase.storage.from("reports").remove([report.file_path]);
     if (error) console.error("[detect] removing someone else's file failed", error.message);
-    console.info("[detect] report discarded: not the account holder", { reason: mismatch.reason });
-    return { ok: false, discarded: true, mismatch, error: mismatchText(label, mismatch, account) };
+    console.info("[detect] report discarded: nobody on the account", { reason: mismatch.reason });
+    const text = mismatchText(label, mismatch, nameOf(chosenKey)) + (family.length < MAX_FAMILY_MEMBERS ? " If it belongs to a family member, add them under Family and upload it for them." : "");
+    return { blocked: { ok: false, discarded: true, mismatch, error: text } };
+  }
+
+  // "ask": it fits several people equally; keep the user's choice and don't learn the name from it.
+  const target = match.kind === "other" ? match.personId : chosenKey;
+  let moved: Moved | undefined;
+  if (match.kind === "other") {
+    const member_id = fromPersonKey(target);
+    await supabase.from("reports").update({ member_id }).eq("id", report.id).eq("user_id", userId);
+    moved = { member_id, name: nameOf(target) };
+    console.info("[detect] report moved to another family member");
   }
   const name = patient.name?.trim();
-  if (name && nameTokens(name).length && !known.some(k => nameTokens(k).join(" ") === nameTokens(name).join(" "))) {
-    await supabase.auth.updateUser({ data: { [REPORT_NAMES_KEY]: [...known, name].slice(-10) } }).catch(() => undefined);
+  if (match.kind !== "ask" && name && nameTokens(name).length) {
+    const key = (n: string) => nameTokens(n).join(" ");
+    if (target === "me") {
+      const { data } = await supabase.auth.getUser();
+      const known = readReportNames(data.user?.user_metadata);
+      if (!known.some(k => key(k) === key(name))) await supabase.auth.updateUser({ data: { [REPORT_NAMES_KEY]: [...known, name].slice(-10) } }).catch(() => undefined);
+    } else {
+      await rememberMemberName(supabase, userId, target, name, key).catch(() => undefined);
+    }
   }
-  return null;
+  return moved ? { moved } : null;
 }
 
 /** Reads the user's own just-uploaded file, decides its record type and saves it on the report row. */
@@ -49,7 +77,7 @@ export const detectRecord = createServerFn({ method: "POST" })
   .inputValidator((d) => z.object({ report_id: z.string().uuid(), label: z.string().max(200).optional(), mine: z.boolean().optional() }).parse(d))
   .handler(async ({ data, context }): Promise<DetectResult> => {
     const { supabase, userId } = context;
-    const { data: report } = await supabase.from("reports").select("id, user_id, file_path, status").eq("id", data.report_id).maybeSingle();
+    const { data: report } = await supabase.from("reports").select("id, user_id, member_id, file_path, status").eq("id", data.report_id).maybeSingle();
     if (!report || report.user_id !== userId || !report.file_path?.startsWith(`${userId}/`)) return { ok: false, error: "You do not have access to this report." };
     { const { takeQuota } = await import("@/lib/usage.server"); const q = await takeQuota(userId, "detect"); if (!q.ok) return { ok: false, error: q.error, limited: true }; }
     try {
@@ -59,11 +87,11 @@ export const detectRecord = createServerFn({ method: "POST" })
       if (new TextDecoder().decode(bytes.slice(0, 5)) !== "%PDF-") throw new Error("not a PDF");
       const { detectRecordType } = await import("@/lib/detect-record.server");
       const { by, patient, ...detection } = await detectRecordType(bytes);
-      const blocked = await samePersonGuard(supabase, { id: report.id, file_path: report.file_path }, patient, data.label ?? "This report", data.mine === true);
-      if (blocked) return blocked;
+      const guard = await samePersonGuard(supabase, userId, { id: report.id, file_path: report.file_path, member_id: report.member_id }, patient, data.label ?? "This report", data.mine === true);
+      if (guard && "blocked" in guard) return guard.blocked;
       const confident = by === "ai" && detection.confidence >= CONFIDENT;
       if (confident) await supabase.from("reports").update({ record_type: detection.type }).eq("id", report.id).eq("status", "uploaded");
-      return { ok: true, detection, confident };
+      return { ok: true, detection, confident, ...(guard?.moved ? { moved: guard.moved } : {}) };
     } catch (e) {
       console.error("[detect] failed", e instanceof Error ? e.message : String(e));
       return { ok: false, error: "We couldn't tell what kind of report this is." };

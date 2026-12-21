@@ -1,14 +1,51 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "@tanstack/react-router";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { CheckCircle2, Loader2, UserCheck, UserX } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { checkMyReports, rememberMyName, OWNER_CHECK_MAX, type NotMine } from "@/lib/report-owner.functions";
 import { deleteReport, REPORT_DATA_KEYS } from "@/lib/delete-report";
+import { supabase } from "@/integrations/supabase/client";
+import { useActiveScope } from "@/lib/active-person";
 
-/** On My reports: check that earlier uploads are all the user's own, and fix the ones that aren't. */
-export function OwnerCheck() {
+/** When the account holder last confirmed their reports are all theirs (in their own user metadata). */
+export const OWNER_CHECKED_KEY = "owner_checked_at";
+const checkedAtQuery = { queryKey: ["owner-checked-at"], queryFn: async () => {
+  const { data } = await supabase.auth.getUser();
+  const v = data.user?.user_metadata?.[OWNER_CHECKED_KEY];
+  return typeof v === "string" ? v : null;
+} };
+
+/** Reports added since the last confirmation (all of them if never confirmed). */
+export function newSince(reports: { status: string | null; created_at: string | null }[], checkedAt: string | null): number {
+  return reports.filter(r => r.status === "done" && (!checkedAt || (r.created_at ?? "") > checkedAt)).length;
+}
+
+/**
+ * Shown on My reports only when the account holder has reports added since they last confirmed,
+ * even just one. Hidden once the check finds nothing (or everything found is removed or kept).
+ * Family members' reports aren't checked against the holder's name, so it's not shown for them.
+ */
+export function OwnerCheckGate({ reports }: { reports: { status: string | null; created_at: string | null }[] }) {
+  const { personId } = useActiveScope();
+  const qc = useQueryClient();
+  const { data: checkedAt, isLoading } = useQuery(checkedAtQuery);
+  // Stays on screen for this visit after confirming, so the "all yours" message is seen.
+  const [confirmedNow, setConfirmedNow] = useState(false);
+  const count = newSince(reports, checkedAt ?? null);
+  if (personId || isLoading || (!count && !confirmedNow)) return null;
+  async function confirmed() {
+    setConfirmedNow(true);
+    const at = new Date().toISOString();
+    const { error } = await supabase.auth.updateUser({ data: { [OWNER_CHECKED_KEY]: at } });
+    if (!error) qc.setQueryData(checkedAtQuery.queryKey, at);
+  }
+  return <OwnerCheck newCount={count} onConfirmed={() => void confirmed()} />;
+}
+
+/** On My reports: check that recent uploads are all the user's own, and fix the ones that aren't. */
+export function OwnerCheck({ newCount, onConfirmed }: { newCount: number; onConfirmed: () => void }) {
   const check = useServerFn(checkMyReports);
   const remember = useServerFn(rememberMyName);
   const queryClient = useQueryClient();
@@ -17,6 +54,8 @@ export function OwnerCheck() {
   const [summary, setSummary] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [working, setWorking] = useState<string | null>(null);
+  // Confirmed once a check leaves nothing that looks like someone else's.
+  useEffect(() => { if (state === "done" && found.length === 0) onConfirmed(); }, [state, found.length]); // eslint-disable-line react-hooks/exhaustive-deps
 
   async function run() {
     setState("checking"); setError(null);
@@ -49,11 +88,11 @@ export function OwnerCheck() {
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h2 id="owner-check" className="flex items-center gap-2 font-semibold"><UserCheck className="size-5 text-primary" aria-hidden />Are all these reports yours?</h2>
-          <p className="text-sm text-muted-foreground">Someone else's report mixed in would skew your trends and insights. We'll check the name, sex and age on your last {OWNER_CHECK_MAX} reports.</p>
+          <p className="text-sm text-muted-foreground">{newCount > 0 ? `You added ${newCount} new report${newCount === 1 ? "" : "s"}. ` : ""}Someone else's report mixed in would skew your trends and insights. We'll check the name, sex and age on your last {OWNER_CHECK_MAX} reports.</p>
         </div>
-        <Button variant="outline" className="shrink-0" disabled={state === "checking"} onClick={() => void run()}>
+        {!(state === "done" && found.length === 0) && <Button variant="outline" className="shrink-0" disabled={state === "checking"} onClick={() => void run()}>
           {state === "checking" ? <><Loader2 className="size-4 animate-spin" aria-hidden />Checking…</> : state === "done" ? "Check again" : "Check my reports"}
-        </Button>
+        </Button>}
       </div>
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
       {state === "done" && (found.length === 0

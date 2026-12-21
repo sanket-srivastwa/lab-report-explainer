@@ -1,7 +1,7 @@
-import { useEffect, useState } from "react";
+import { useContext, useEffect, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
-import { AlertTriangle, ArrowDown, Check, ArrowLeft, ArrowRight, ArrowUp, ClipboardList, FileText, FlaskConical, Info, Loader2, MapPin, Minus, Phone, Printer, RotateCcw, Sparkles, Stethoscope, Undo2, Upload } from "lucide-react";
+import { AlertTriangle, ArrowDown, Check, ArrowLeft, ArrowRight, ArrowUp, ClipboardList, FileText, FlaskConical, Info, Loader2, MapPin, Minus, Phone, Printer, RotateCcw, Sparkles, Share2, Stethoscope, Upload } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { nextQuestion } from "@/lib/symptom-checker.functions";
@@ -13,6 +13,13 @@ import { ImmersiveShell } from "@/components/immersive-shell";
 import { DoctorFinder } from "@/components/doctor-finder";
 import { specialtiesIn } from "@/lib/doctors";
 import { EMERGENCY_SIGNS, insightFor, MAX_ANSWER, MAX_COMPLAINT, MAX_QUESTIONS, redFlagsInText, type EmergencySign, type AgendaItem, type FocusItem, type InterviewAnswer, type InterviewStep } from "@/lib/symptom-checker";
+import { activeScope, memberArg } from "@/lib/active-person";
+import { personKey } from "@/lib/family";
+import { PersonNote } from "@/components/person-picker";
+import { PastSymptomChecks } from "@/components/past-symptom-checks";
+import { LikelyCauses, STRENGTH_LABEL } from "@/components/symptom-result-parts";
+import { saveSymptomCheck } from "@/lib/symptom-history";
+import { QueryClientContext } from "@tanstack/react-query";
 
 type QuestionStep = Extract<InterviewStep, { kind: "question" }>;
 type DoneStep = Extract<InterviewStep, { kind: "done" }>;
@@ -26,22 +33,21 @@ type State = {
   turns: Turn[];
   done: DoneStep | null;
   urgent: EmergencySign[];
+  /** The saved check, once a finished check is stored in Past symptom checks. */
+  savedId?: string | null;
 };
 const INITIAL: State = { phase: "intro", complaint: null, focusReportId: null, emergency: [], turns: [], done: null, urgent: [] };
 // No checklist first: questions start straight from the reports. Code still checks every answer for red flags.
 const startFor = (reportId?: string): State => reportId ? { ...INITIAL, phase: "interview", focusReportId: reportId } : INITIAL;
 export const WAIT_MS = 3000;
-const STORAGE_KEY = "symptom-check-v2";
-const load = (): State | null => { try { const raw = sessionStorage.getItem(STORAGE_KEY); return raw ? JSON.parse(raw) as State : null; } catch { return null; } };
-const save = (s: State) => { try { sessionStorage.setItem(STORAGE_KEY, JSON.stringify(s)); } catch { /* private mode: progress is kept in memory only */ } };
-const clear = () => { try { sessionStorage.removeItem(STORAGE_KEY); } catch { /* ignore */ } };
-// "Start over" keeps the check it replaced, so it can be undone until the new check gets its first answer.
-const PREV_KEY = "symptom-check-prev";
-const loadPrev = (): State | null => { try { const raw = sessionStorage.getItem(PREV_KEY); return raw ? JSON.parse(raw) as State : null; } catch { return null; } };
-const savePrev = (s: State | null) => { try { if (s) sessionStorage.setItem(PREV_KEY, JSON.stringify(s)); else sessionStorage.removeItem(PREV_KEY); } catch { /* ignore */ } };
+// Kept per person on the account, so switching person never mixes answers.
+const STORAGE_KEY_BASE = "symptom-check-v2";
+const STORAGE_KEY_OF = () => `${STORAGE_KEY_BASE}:${personKey(activeScope().personId)}`;
+const load = (): State | null => { try { const raw = sessionStorage.getItem(STORAGE_KEY_OF()); return raw ? JSON.parse(raw) as State : null; } catch { return null; } };
+const save = (s: State) => { try { sessionStorage.setItem(STORAGE_KEY_OF(), JSON.stringify(s)); } catch { /* private mode: progress is kept in memory only */ } };
+const clear = () => { try { sessionStorage.removeItem(STORAGE_KEY_OF()); } catch { /* ignore */ } };
 
 const Card = ({ children, className = "" }: { children: React.ReactNode; className?: string }) => <div className={`rounded-xl border border-border bg-card p-5 shadow-card ${className}`}>{children}</div>;
-const STRENGTH_LABEL = { strong: "Strong evidence", moderate: "Moderate evidence", weak: "Weak evidence" } as const;
 
 /**
  * reportId: start right after an upload; questions begin with that report's out-of-range values.
@@ -57,18 +63,22 @@ export function SymptomChecker({ fromReports = false, reportId, hasReports = tru
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [reportFailed, setReportFailed] = useState(false);
-  const [previous, setPrevious] = useState<State | null>(null);
+  // An unfinished check from earlier: offered on the start screen instead of jumping straight back in.
+  const [resume, setResume] = useState<State | null>(null);
   const ask = useServerFn(nextQuestion);
+  // Optional: tests render this page without a query client.
+  const queryClient = useContext(QueryClientContext);
 
   useEffect(() => {
     const s = load();
-    // A saved check for a different report is not resumed.
-    if (s && s.phase !== "intro" && (!reportId || s.focusReportId === reportId)) setState({ ...INITIAL, ...s });
-    setPrevious(loadPrev());
+    if (reportId) {
+      // After an upload: carry on with that report's check if one is under way.
+      if (s && s.phase !== "intro" && s.phase !== "done" && s.focusReportId === reportId) setState({ ...INITIAL, ...s });
+    } else if (s && s.phase !== "intro" && s.phase !== "done" && s.turns.some(t => t.answer)) setResume({ ...INITIAL, ...s });
+    // A finished check is never reopened as the page: it lives in Past symptom checks.
+    else if (s?.phase === "done") clear();
     setRestored(true);
   }, [reportId]);
-  // Once the new check has an answer, the old one is gone for good.
-  useEffect(() => { if (previous && (state.turns.some(t => t.answer) || state.phase === "done")) { setPrevious(null); savePrev(null); } }, [state, previous]);
   useEffect(() => { if (restored) save(state); }, [state, restored]);
   // A new check asks for its first question straight away.
   useEffect(() => {
@@ -89,7 +99,7 @@ export function SymptomChecker({ fromReports = false, reportId, hasReports = tru
   async function advance(next: State) {
     setState(next); setLoading(true); setError(null);
     try {
-      const r = await ask({ data: { complaint: next.complaint, emergency: next.emergency, answers: next.turns.flatMap(t => t.answer ? [t.answer] : []), focus_report_id: next.focusReportId } });
+      const r = await ask({ data: { complaint: next.complaint, emergency: next.emergency, answers: next.turns.flatMap(t => t.answer ? [t.answer] : []), focus_report_id: next.focusReportId, ...memberArg() } });
       if (!r.ok) {
         if (r.waiting) { setState({ ...next, phase: "waiting" }); return; }
         if (r.report_failed) setReportFailed(true);
@@ -97,7 +107,13 @@ export function SymptomChecker({ fromReports = false, reportId, hasReports = tru
       }
       const step = r.step;
       if (step.kind === "urgent") setState({ ...next, phase: "urgent", urgent: step.signs });
-      else if (step.kind === "done") setState({ ...next, phase: "done", done: step });
+      else if (step.kind === "done") {
+        setState({ ...next, phase: "done", done: step });
+        void saveSymptomCheck(next.complaint, next.turns.flatMap(t => t.answer ? [t.answer] : []), step).then(id => {
+          if (id) setState(s => s.phase === "done" && s.done === step ? { ...s, savedId: id } : s);
+          void queryClient?.invalidateQueries({ queryKey: ["symptom-checks"] });
+        });
+      }
       else setState({ ...next, phase: "interview", turns: [...next.turns, { step }] });
     } catch { setError("We couldn't prepare the next question. Please try again."); }
     finally { setLoading(false); }
@@ -142,11 +158,12 @@ export function SymptomChecker({ fromReports = false, reportId, hasReports = tru
     if (state.turns.length <= 1) { if (!state.focusReportId) setState({ ...state, phase: "intro", turns: [] }); return; }
     setState({ ...state, turns: unanswer(state.turns.slice(0, -1)) });
   }
-  function restart() { setShellClosed(false); savePrev(state); setPrevious(state); clear(); setError(null); setReportFailed(false); setState(startFor(reportId)); }
-  function undoRestart() { if (!previous) return; setError(null); setReportFailed(false); setState({ ...INITIAL, ...previous }); setPrevious(null); savePrev(null); }
-  const undoBanner = previous && <Card className="flex flex-col gap-3 border-primary/40 sm:flex-row sm:items-center sm:justify-between print:hidden">
-    <p>You started over. {previous.phase === "done" ? "Your last result" : "Your answers so far"} can still be brought back.</p>
-    <Button variant="outline" onClick={undoRestart}><Undo2 aria-hidden />Go back to my last check</Button>
+  function restart() { setShellClosed(false); clear(); setResume(null); setError(null); setReportFailed(false); setState(startFor(reportId)); window.scrollTo?.({ top: 0 }); }
+  function continueResume() { if (!resume) return; setState(resume); setResume(null); setShellClosed(false); }
+  const resumeCard = resume && state.phase === "intro" && <Card className="flex flex-col gap-3 border-primary/40 sm:flex-row sm:items-center sm:justify-between print:hidden">
+    <div><p className="font-semibold">You have a check in progress</p>
+      <p className="text-muted-foreground">{resume.complaint ? `“${resume.complaint}” · ` : ""}{resume.turns.filter(t => t.answer).length} question{resume.turns.filter(t => t.answer).length === 1 ? "" : "s"} answered</p></div>
+    <div className="flex flex-wrap gap-2"><Button onClick={continueResume}>Continue<ArrowRight aria-hidden /></Button><Button variant="outline" onClick={restart}>Start a new one</Button></div>
   </Card>;
 
   const stage = <>
@@ -199,24 +216,24 @@ export function SymptomChecker({ fromReports = false, reportId, hasReports = tru
     </div>;
     return <ImmersiveShell title="Symptom check" stepKey={`${state.phase}-${state.turns.length}-${current?.answer ? "a" : "q"}`} progress={progress}
       onClose={() => setShellClosed(true)} closeLabel="Close (your answers are kept)" footer={footer}>
-      <div className="space-y-4">{undoBanner}{stage}</div>
+      <div className="space-y-4">{stage}</div>
     </ImmersiveShell>;
   }
 
   return <div className="mx-auto max-w-5xl space-y-6">
     <div className="flex flex-wrap items-start justify-between gap-3">
       <div>
-        <h1 className="flex items-center gap-2 text-3xl font-semibold"><Stethoscope className="size-7 text-primary" aria-hidden />Symptom check</h1>
+        <h1 className="flex items-center gap-2 text-3xl font-semibold"><Stethoscope className="size-7 text-primary" aria-hidden />Symptom check</h1><PersonNote />
         <p className="mt-1 text-muted-foreground">{state.focusReportId ? "A few questions, one at a time, about the results in the report you just uploaded." : hasReports ? "A few questions, one at a time, like a doctor taking your history. Your reports are used to choose them." : "A few questions, one at a time, like a doctor taking your history. At the end you'll see which tests would help find the cause."}</p>
       </div>
-      {state.phase !== "intro" && <Button variant="ghost" size="sm" onClick={restart} className="print:hidden"><RotateCcw aria-hidden />Start over</Button>}
     </div>
 
-    {undoBanner}
+    {resumeCard}
     {state.phase !== "done" && stage}
-    {shellClosed && state.phase !== "intro" && state.phase !== "done" && <Button variant="outline" onClick={() => setShellClosed(false)} className="print:hidden">Back to full screen</Button>}
+    {shellClosed && state.phase !== "intro" && state.phase !== "done" && <div className="flex flex-wrap gap-2 print:hidden"><Button onClick={() => setShellClosed(false)}>Back to full screen</Button><Button variant="outline" onClick={restart}><RotateCcw aria-hidden />Start a new check</Button></div>}
 
-    {state.phase === "done" && state.done && <Result step={state.done} answers={answers} complaint={state.complaint} onBack={back} about={about} hasReports={hasReports || !!state.focusReportId} />}
+    {state.phase === "done" && state.done && <Result step={state.done} answers={answers} complaint={state.complaint} onNew={restart} about={about} hasReports={hasReports || !!state.focusReportId} saved={!!state.savedId} />}
+    <PastSymptomChecks hideId={state.phase === "done" ? state.savedId ?? undefined : undefined} />
     <p className="border-t border-border pt-4 text-sm text-muted-foreground">This check suggests likely causes to discuss with a doctor. It is not a diagnosis and does not replace an examination. If you feel very unwell, seek urgent care.</p>
   </div>;
 }
@@ -405,27 +422,22 @@ function ErrorBox({ message, onRetry, onBack }: { message: string; onRetry: () =
 const DIRECTION_LABEL: Record<FocusItem["direction"], string> = { low: "Below range", high: "Above range", abnormal: "Reported as abnormal" };
 
 /** The combined analysis: report values (from code) read together with the patient's answers. */
-function Result({ step, answers, complaint, onBack, about, hasReports }: { step: DoneStep; answers: InterviewAnswer[]; complaint: string | null; onBack: () => void; about: ReturnType<typeof profileLines>; hasReports: boolean }) {
+function Result({ step, answers, complaint, onNew, about, hasReports, saved }: { step: DoneStep; answers: InterviewAnswer[]; complaint: string | null; onNew: () => void; about: ReturnType<typeof profileLines>; hasReports: boolean; saved: boolean }) {
   const r = step.result;
   const focus = step.focus;
-  const symptomsOnly = !focus;
   const [finding, setFinding] = useState(false);
   const unmatched = focus ? r.value_insights.filter(v => !focus.abnormal.some(f => insightFor(f, [v]))) : [];
+  const today = new Date().toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+  const nextSteps = !!r.specialist_to_consider || r.seek_care_sooner_if.length > 0 || r.tests_to_upload.length > 0;
 
-  // With no reports there is no Insights page to send people to, so a symptoms-only check lists the tests to get here.
-  const tests = symptomsOnly && !hasReports && r.tests_to_upload.length > 0 && <section className="space-y-3"><h2 className="flex items-center gap-2 text-xl font-semibold"><FlaskConical className="size-5 text-primary" aria-hidden />Tests to get done</h2>
-    {<p className="text-sm text-muted-foreground">These tests would help find the cause. Get them done and upload the reports here for a fuller analysis.</p>}
-    <TestPanelList tests={r.tests_to_upload} /></section>;
-
-  return <div className="space-y-6">
-    <Card className="space-y-2">
-      <p className="text-sm font-medium text-primary">{symptomsOnly ? "Your symptom analysis" : "Your report and symptoms, analysed together"}</p>
-      <p className="text-lg font-medium">{r.summary}</p>
-      {complaint && <p className="text-sm text-muted-foreground">You started with: “{complaint}”</p>}
+  return <div className="space-y-8">
+    <Card className="space-y-2 border-primary/40">
+      <p className="text-sm font-medium text-primary">Your result · {today}</p>
+      <p className="text-xl font-semibold leading-snug">{r.summary}</p>
+      <p className="text-sm text-muted-foreground">{complaint ? `You started with: “${complaint}”` : focus ? `Started from your report: ${focus.label}` : "Started from your reports"}</p>
     </Card>
-    {about.length > 0 && <AboutYou lines={about} />}
 
-    {tests}
+    <LikelyCauses causes={r.likely_causes} />
 
     {focus && <section className="space-y-3" aria-labelledby="glance">
       <div className="flex flex-wrap items-end justify-between gap-2"><div><h2 id="glance" className="text-xl font-semibold">Your report at a glance</h2><p className="text-sm text-muted-foreground">{focus.label}{focus.date ? ` · ${new Date(`${focus.date}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" })}` : ""}</p></div>
@@ -441,25 +453,33 @@ function Result({ step, answers, complaint, onBack, about, hasReports }: { step:
       {unmatched.length > 0 && <ul className="list-disc space-y-1 pl-5 text-muted-foreground">{unmatched.map(v => <li key={v.item}><span className="font-medium text-foreground">{v.item}: </span>{v.meaning}</li>)}</ul>}
     </section>}
 
-    {hasReports && <Card className="flex flex-col gap-3 border-primary/40 sm:flex-row sm:items-center sm:justify-between print:hidden">
-      <div className="flex items-start gap-3"><Sparkles className="mt-0.5 size-5 shrink-0 text-primary" aria-hidden /><div>
-        <p className="font-semibold">Want the bigger picture?</p>
-        <p className="text-muted-foreground">Likely causes and the tests that would settle them, across all your reports, are on the Insights page.</p>
-      </div></div>
-      <Button asChild><Link to="/insights">Go to Insights<ArrowRight aria-hidden /></Link></Button>
-    </Card>}
+    {nextSteps && <section className="space-y-3" aria-labelledby="next-steps">
+      <h2 id="next-steps" className="text-xl font-semibold">What to do next</h2>
+      <div className="grid gap-4 md:grid-cols-2">
+        {r.specialist_to_consider && <Card className="flex flex-col gap-3"><p className="flex items-center gap-2 font-semibold"><Stethoscope className="size-5 text-primary" aria-hidden />Who to see</p><p className="flex-1">{r.specialist_to_consider}</p>
+          <Button className="self-start print:hidden" onClick={() => setFinding(true)}><MapPin aria-hidden />Find a doctor near me</Button>
+          {finding && <DoctorFinder specialties={specialtiesIn(r.specialist_to_consider)} onClose={() => setFinding(false)} />}</Card>}
+        {r.seek_care_sooner_if.length > 0 && <Card><p className="mb-2 flex items-center gap-2 font-semibold"><AlertTriangle className="size-5 text-primary" aria-hidden />See a doctor sooner if…</p><ul className="list-disc space-y-1 pl-5">{r.seek_care_sooner_if.map(x => <li key={x}>{x}</li>)}</ul></Card>}
+      </div>
+      {r.tests_to_upload.length > 0 && <div className="space-y-2"><h3 className="flex items-center gap-2 text-lg font-semibold"><FlaskConical className="size-5 text-primary" aria-hidden />Tests to consider</h3>
+        <p className="text-sm text-muted-foreground">These would help confirm or rule out the causes above. Upload the reports here once you have them.</p>
+        <TestPanelList tests={r.tests_to_upload} /></div>}
+    </section>}
 
-    <div className="grid gap-4 md:grid-cols-2">
-      {r.specialist_to_consider && <Card className="flex flex-col gap-3"><p className="flex items-center gap-2 font-semibold"><Stethoscope className="size-5 text-primary" aria-hidden />Who to see</p><p className="flex-1">{r.specialist_to_consider}</p>
-        <Button className="self-start print:hidden" onClick={() => setFinding(true)}><MapPin aria-hidden />Find a doctor near me</Button>
-        {finding && <DoctorFinder specialties={specialtiesIn(r.specialist_to_consider)} onClose={() => setFinding(false)} />}</Card>}
-      {r.seek_care_sooner_if.length > 0 && <Card><p className="mb-2 flex items-center gap-2 font-semibold"><AlertTriangle className="size-5 text-primary" aria-hidden />See a doctor sooner if…</p><ul className="list-disc space-y-1 pl-5">{r.seek_care_sooner_if.map(x => <li key={x}>{x}</li>)}</ul></Card>}
+    <details className="rounded-xl border border-border bg-card p-4">
+      <summary className="cursor-pointer font-medium">Your answers ({answers.length}){about.length > 0 ? " and health profile" : ""}</summary>
+      <ol className="mt-3 space-y-2">{answers.map((a, i) => <li key={i} className="text-sm"><p className="text-muted-foreground">{a.question}</p><p className="font-medium">{a.answer}{a.note ? ` · ${a.note}` : ""}</p></li>)}</ol>
+      {about.length > 0 && <div className="mt-4"><AboutYou lines={about} /></div>}
+    </details>
+
+    <div className="space-y-3 print:hidden">
+      <div className="flex flex-wrap gap-2">
+        <Button asChild><Link to="/share"><Share2 aria-hidden />Share with my doctor</Link></Button>
+        <Button variant="outline" onClick={() => window.print()}><Printer aria-hidden />Print or save as PDF</Button>
+        <Button variant="outline" onClick={onNew}><RotateCcw aria-hidden />New check</Button>
+      </div>
+      {saved && <p className="flex items-center gap-2 text-sm text-muted-foreground"><Check className="size-4 text-primary" aria-hidden />Saved to Past symptom checks</p>}
+      {hasReports && <p className="text-sm"><Link to="/insights" className="inline-flex items-center gap-1 font-medium text-primary hover:underline"><Sparkles className="size-4" aria-hidden />See causes across all your reports<ArrowRight className="size-4" aria-hidden /></Link></p>}
     </div>
-    <AnswerList answers={answers} />
-    <div className="flex flex-wrap gap-2 print:hidden">
-      <Button variant="outline" onClick={() => window.print()}><Printer aria-hidden />Print or save as PDF</Button>
-      <Button variant="ghost" onClick={onBack}><ArrowLeft aria-hidden />Change my last answer</Button>
-    </div>
-    <p className="text-sm text-muted-foreground">This analysis isn't saved yet. Use “Print or save as PDF” to keep a copy for your doctor.</p>
   </div>;
 }

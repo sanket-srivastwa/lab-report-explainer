@@ -32,9 +32,9 @@ const recordQuery = (id: string) =>
 export const Route = createFileRoute("/_authenticated/records_/$recordId")({
   head: () => ({
     meta: [
-      { title: "Record · AI Lab Report Explainer" },
+      { title: "Record · CareThread" },
       { name: "description", content: "View or download one of your records." },
-      { property: "og:title", content: "Record · AI Lab Report Explainer" },
+      { property: "og:title", content: "Record · CareThread" },
       { property: "og:description", content: "View or download one of your records." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },

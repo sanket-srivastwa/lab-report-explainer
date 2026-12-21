@@ -15,21 +15,29 @@ import { Route as AboutRouteImport } from './routes/about'
 import { Route as AuthRouteImport } from './routes/auth'
 import { Route as ContactRouteImport } from './routes/contact'
 import { Route as DisclaimerRouteImport } from './routes/disclaimer'
+import { Route as DoctorRouteRouteImport } from './routes/doctor/route'
 import { Route as FaqRouteImport } from './routes/faq'
 import { Route as PrivacyRouteImport } from './routes/privacy'
 import { Route as TermsRouteImport } from './routes/terms'
 import { Route as AuthenticatedAboutYouRouteImport } from './routes/_authenticated/about-you'
+import { Route as AuthenticatedFamilyRouteImport } from './routes/_authenticated/family'
 import { Route as AuthenticatedInsightsRouteImport } from './routes/_authenticated/insights'
 import { Route as AuthenticatedMyReportsRouteImport } from './routes/_authenticated/my-reports'
 import { Route as AuthenticatedProfileRouteImport } from './routes/_authenticated/profile'
 import { Route as AuthenticatedRecordsRouteImport } from './routes/_authenticated/records'
 import { Route as AuthenticatedReportsRouteImport } from './routes/_authenticated/reports'
+import { Route as AuthenticatedShareRouteImport } from './routes/_authenticated/share'
 import { Route as AuthenticatedSymptomsRouteImport } from './routes/_authenticated/symptoms'
 import { Route as AuthenticatedTrendsRouteImport } from './routes/_authenticated/trends'
 import { Route as AuthenticatedUploadRouteImport } from './routes/_authenticated/upload'
+import { Route as DoctorIndexRouteImport } from './routes/doctor/index'
+import { Route as DoctorClinicCodeRouteImport } from './routes/doctor/clinic-code'
+import { Route as DoctorJoinRouteImport } from './routes/doctor/join'
+import { Route as AuthenticatedAdminDoctorsRouteImport } from './routes/_authenticated/admin.doctors'
 import { Route as AuthenticatedInsightsReportIdRouteImport } from './routes/_authenticated/insights_.$reportId'
 import { Route as AuthenticatedRecordsRecordIdRouteImport } from './routes/_authenticated/records_.$recordId'
 import { Route as AuthenticatedReportsReportIdRouteImport } from './routes/_authenticated/reports_.$reportId'
+import { Route as DoctorPatientsShareIdRouteImport } from './routes/doctor/patients.$shareId'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -60,6 +68,11 @@ const DisclaimerRoute = DisclaimerRouteImport.update({
   path: '/disclaimer',
   getParentRoute: () => rootRouteImport,
 } as any)
+const DoctorRouteRoute = DoctorRouteRouteImport.update({
+  id: '/doctor',
+  path: '/doctor',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const FaqRoute = FaqRouteImport.update({
   id: '/faq',
   path: '/faq',
@@ -78,6 +91,11 @@ const TermsRoute = TermsRouteImport.update({
 const AuthenticatedAboutYouRoute = AuthenticatedAboutYouRouteImport.update({
   id: '/about-you',
   path: '/about-you',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
+const AuthenticatedFamilyRoute = AuthenticatedFamilyRouteImport.update({
+  id: '/family',
+  path: '/family',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
 const AuthenticatedInsightsRoute = AuthenticatedInsightsRouteImport.update({
@@ -105,6 +123,11 @@ const AuthenticatedReportsRoute = AuthenticatedReportsRouteImport.update({
   path: '/reports',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const AuthenticatedShareRoute = AuthenticatedShareRouteImport.update({
+  id: '/share',
+  path: '/share',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
 const AuthenticatedSymptomsRoute = AuthenticatedSymptomsRouteImport.update({
   id: '/symptoms',
   path: '/symptoms',
@@ -120,6 +143,27 @@ const AuthenticatedUploadRoute = AuthenticatedUploadRouteImport.update({
   path: '/upload',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const DoctorIndexRoute = DoctorIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => DoctorRouteRoute,
+} as any)
+const DoctorClinicCodeRoute = DoctorClinicCodeRouteImport.update({
+  id: '/clinic-code',
+  path: '/clinic-code',
+  getParentRoute: () => DoctorRouteRoute,
+} as any)
+const DoctorJoinRoute = DoctorJoinRouteImport.update({
+  id: '/join',
+  path: '/join',
+  getParentRoute: () => DoctorRouteRoute,
+} as any)
+const AuthenticatedAdminDoctorsRoute =
+  AuthenticatedAdminDoctorsRouteImport.update({
+    id: '/admin/doctors',
+    path: '/admin/doctors',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
 const AuthenticatedInsightsReportIdRoute =
   AuthenticatedInsightsReportIdRouteImport.update({
     id: '/insights_/$reportId',
@@ -138,9 +182,15 @@ const AuthenticatedReportsReportIdRoute =
     path: '/reports/$reportId',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
+const DoctorPatientsShareIdRoute = DoctorPatientsShareIdRouteImport.update({
+  id: '/patients/$shareId',
+  path: '/patients/$shareId',
+  getParentRoute: () => DoctorRouteRoute,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/doctor': typeof DoctorRouteRouteWithChildren
   '/about': typeof AboutRoute
   '/auth': typeof AuthRoute
   '/contact': typeof ContactRoute
@@ -149,17 +199,24 @@ export interface FileRoutesByFullPath {
   '/privacy': typeof PrivacyRoute
   '/terms': typeof TermsRoute
   '/about-you': typeof AuthenticatedAboutYouRoute
+  '/family': typeof AuthenticatedFamilyRoute
   '/insights': typeof AuthenticatedInsightsRoute
   '/my-reports': typeof AuthenticatedMyReportsRoute
   '/profile': typeof AuthenticatedProfileRoute
   '/records': typeof AuthenticatedRecordsRoute
   '/reports': typeof AuthenticatedReportsRoute
+  '/share': typeof AuthenticatedShareRoute
   '/symptoms': typeof AuthenticatedSymptomsRoute
   '/trends': typeof AuthenticatedTrendsRoute
   '/upload': typeof AuthenticatedUploadRoute
+  '/doctor/clinic-code': typeof DoctorClinicCodeRoute
+  '/doctor/join': typeof DoctorJoinRoute
+  '/doctor/': typeof DoctorIndexRoute
+  '/admin/doctors': typeof AuthenticatedAdminDoctorsRoute
   '/insights/$reportId': typeof AuthenticatedInsightsReportIdRoute
   '/records/$recordId': typeof AuthenticatedRecordsRecordIdRoute
   '/reports/$reportId': typeof AuthenticatedReportsReportIdRoute
+  '/doctor/patients/$shareId': typeof DoctorPatientsShareIdRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -171,22 +228,30 @@ export interface FileRoutesByTo {
   '/privacy': typeof PrivacyRoute
   '/terms': typeof TermsRoute
   '/about-you': typeof AuthenticatedAboutYouRoute
+  '/family': typeof AuthenticatedFamilyRoute
   '/insights': typeof AuthenticatedInsightsRoute
   '/my-reports': typeof AuthenticatedMyReportsRoute
   '/profile': typeof AuthenticatedProfileRoute
   '/records': typeof AuthenticatedRecordsRoute
   '/reports': typeof AuthenticatedReportsRoute
+  '/share': typeof AuthenticatedShareRoute
   '/symptoms': typeof AuthenticatedSymptomsRoute
   '/trends': typeof AuthenticatedTrendsRoute
   '/upload': typeof AuthenticatedUploadRoute
+  '/doctor/clinic-code': typeof DoctorClinicCodeRoute
+  '/doctor/join': typeof DoctorJoinRoute
+  '/doctor': typeof DoctorIndexRoute
+  '/admin/doctors': typeof AuthenticatedAdminDoctorsRoute
   '/insights/$reportId': typeof AuthenticatedInsightsReportIdRoute
   '/records/$recordId': typeof AuthenticatedRecordsRecordIdRoute
   '/reports/$reportId': typeof AuthenticatedReportsReportIdRoute
+  '/doctor/patients/$shareId': typeof DoctorPatientsShareIdRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/_authenticated': typeof AuthenticatedRouteRouteWithChildren
+  '/doctor': typeof DoctorRouteRouteWithChildren
   '/about': typeof AboutRoute
   '/auth': typeof AuthRoute
   '/contact': typeof ContactRoute
@@ -195,22 +260,30 @@ export interface FileRoutesById {
   '/privacy': typeof PrivacyRoute
   '/terms': typeof TermsRoute
   '/_authenticated/about-you': typeof AuthenticatedAboutYouRoute
+  '/_authenticated/family': typeof AuthenticatedFamilyRoute
   '/_authenticated/insights': typeof AuthenticatedInsightsRoute
   '/_authenticated/my-reports': typeof AuthenticatedMyReportsRoute
   '/_authenticated/profile': typeof AuthenticatedProfileRoute
   '/_authenticated/records': typeof AuthenticatedRecordsRoute
   '/_authenticated/reports': typeof AuthenticatedReportsRoute
+  '/_authenticated/share': typeof AuthenticatedShareRoute
   '/_authenticated/symptoms': typeof AuthenticatedSymptomsRoute
   '/_authenticated/trends': typeof AuthenticatedTrendsRoute
   '/_authenticated/upload': typeof AuthenticatedUploadRoute
+  '/doctor/clinic-code': typeof DoctorClinicCodeRoute
+  '/doctor/join': typeof DoctorJoinRoute
+  '/doctor/': typeof DoctorIndexRoute
+  '/_authenticated/admin/doctors': typeof AuthenticatedAdminDoctorsRoute
   '/_authenticated/insights_/$reportId': typeof AuthenticatedInsightsReportIdRoute
   '/_authenticated/records_/$recordId': typeof AuthenticatedRecordsRecordIdRoute
   '/_authenticated/reports_/$reportId': typeof AuthenticatedReportsReportIdRoute
+  '/doctor/patients/$shareId': typeof DoctorPatientsShareIdRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/doctor'
     | '/about'
     | '/auth'
     | '/contact'
@@ -219,17 +292,24 @@ export interface FileRouteTypes {
     | '/privacy'
     | '/terms'
     | '/about-you'
+    | '/family'
     | '/insights'
     | '/my-reports'
     | '/profile'
     | '/records'
     | '/reports'
+    | '/share'
     | '/symptoms'
     | '/trends'
     | '/upload'
+    | '/doctor/clinic-code'
+    | '/doctor/join'
+    | '/doctor/'
+    | '/admin/doctors'
     | '/insights/$reportId'
     | '/records/$recordId'
     | '/reports/$reportId'
+    | '/doctor/patients/$shareId'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -241,21 +321,29 @@ export interface FileRouteTypes {
     | '/privacy'
     | '/terms'
     | '/about-you'
+    | '/family'
     | '/insights'
     | '/my-reports'
     | '/profile'
     | '/records'
     | '/reports'
+    | '/share'
     | '/symptoms'
     | '/trends'
     | '/upload'
+    | '/doctor/clinic-code'
+    | '/doctor/join'
+    | '/doctor'
+    | '/admin/doctors'
     | '/insights/$reportId'
     | '/records/$recordId'
     | '/reports/$reportId'
+    | '/doctor/patients/$shareId'
   id:
     | '__root__'
     | '/'
     | '/_authenticated'
+    | '/doctor'
     | '/about'
     | '/auth'
     | '/contact'
@@ -264,22 +352,30 @@ export interface FileRouteTypes {
     | '/privacy'
     | '/terms'
     | '/_authenticated/about-you'
+    | '/_authenticated/family'
     | '/_authenticated/insights'
     | '/_authenticated/my-reports'
     | '/_authenticated/profile'
     | '/_authenticated/records'
     | '/_authenticated/reports'
+    | '/_authenticated/share'
     | '/_authenticated/symptoms'
     | '/_authenticated/trends'
     | '/_authenticated/upload'
+    | '/doctor/clinic-code'
+    | '/doctor/join'
+    | '/doctor/'
+    | '/_authenticated/admin/doctors'
     | '/_authenticated/insights_/$reportId'
     | '/_authenticated/records_/$recordId'
     | '/_authenticated/reports_/$reportId'
+    | '/doctor/patients/$shareId'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AuthenticatedRouteRoute: typeof AuthenticatedRouteRouteWithChildren
+  DoctorRouteRoute: typeof DoctorRouteRouteWithChildren
   AboutRoute: typeof AboutRoute
   AuthRoute: typeof AuthRoute
   ContactRoute: typeof ContactRoute
@@ -333,6 +429,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DisclaimerRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/doctor': {
+      id: '/doctor'
+      path: '/doctor'
+      fullPath: '/doctor'
+      preLoaderRoute: typeof DoctorRouteRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/faq': {
       id: '/faq'
       path: '/faq'
@@ -359,6 +462,13 @@ declare module '@tanstack/react-router' {
       path: '/about-you'
       fullPath: '/about-you'
       preLoaderRoute: typeof AuthenticatedAboutYouRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/family': {
+      id: '/_authenticated/family'
+      path: '/family'
+      fullPath: '/family'
+      preLoaderRoute: typeof AuthenticatedFamilyRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
     '/_authenticated/insights': {
@@ -396,6 +506,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedReportsRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/share': {
+      id: '/_authenticated/share'
+      path: '/share'
+      fullPath: '/share'
+      preLoaderRoute: typeof AuthenticatedShareRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/symptoms': {
       id: '/_authenticated/symptoms'
       path: '/symptoms'
@@ -415,6 +532,34 @@ declare module '@tanstack/react-router' {
       path: '/upload'
       fullPath: '/upload'
       preLoaderRoute: typeof AuthenticatedUploadRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/doctor/': {
+      id: '/doctor/'
+      path: '/'
+      fullPath: '/doctor/'
+      preLoaderRoute: typeof DoctorIndexRouteImport
+      parentRoute: typeof DoctorRouteRoute
+    }
+    '/doctor/clinic-code': {
+      id: '/doctor/clinic-code'
+      path: '/clinic-code'
+      fullPath: '/doctor/clinic-code'
+      preLoaderRoute: typeof DoctorClinicCodeRouteImport
+      parentRoute: typeof DoctorRouteRoute
+    }
+    '/doctor/join': {
+      id: '/doctor/join'
+      path: '/join'
+      fullPath: '/doctor/join'
+      preLoaderRoute: typeof DoctorJoinRouteImport
+      parentRoute: typeof DoctorRouteRoute
+    }
+    '/_authenticated/admin/doctors': {
+      id: '/_authenticated/admin/doctors'
+      path: '/admin/doctors'
+      fullPath: '/admin/doctors'
+      preLoaderRoute: typeof AuthenticatedAdminDoctorsRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
     '/_authenticated/insights_/$reportId': {
@@ -438,19 +583,29 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedReportsReportIdRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/doctor/patients/$shareId': {
+      id: '/doctor/patients/$shareId'
+      path: '/patients/$shareId'
+      fullPath: '/doctor/patients/$shareId'
+      preLoaderRoute: typeof DoctorPatientsShareIdRouteImport
+      parentRoute: typeof DoctorRouteRoute
+    }
   }
 }
 
 interface AuthenticatedRouteRouteChildren {
   AuthenticatedAboutYouRoute: typeof AuthenticatedAboutYouRoute
+  AuthenticatedFamilyRoute: typeof AuthenticatedFamilyRoute
   AuthenticatedInsightsRoute: typeof AuthenticatedInsightsRoute
   AuthenticatedMyReportsRoute: typeof AuthenticatedMyReportsRoute
   AuthenticatedProfileRoute: typeof AuthenticatedProfileRoute
   AuthenticatedRecordsRoute: typeof AuthenticatedRecordsRoute
   AuthenticatedReportsRoute: typeof AuthenticatedReportsRoute
+  AuthenticatedShareRoute: typeof AuthenticatedShareRoute
   AuthenticatedSymptomsRoute: typeof AuthenticatedSymptomsRoute
   AuthenticatedTrendsRoute: typeof AuthenticatedTrendsRoute
   AuthenticatedUploadRoute: typeof AuthenticatedUploadRoute
+  AuthenticatedAdminDoctorsRoute: typeof AuthenticatedAdminDoctorsRoute
   AuthenticatedInsightsReportIdRoute: typeof AuthenticatedInsightsReportIdRoute
   AuthenticatedRecordsRecordIdRoute: typeof AuthenticatedRecordsRecordIdRoute
   AuthenticatedReportsReportIdRoute: typeof AuthenticatedReportsReportIdRoute
@@ -458,14 +613,17 @@ interface AuthenticatedRouteRouteChildren {
 
 const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedAboutYouRoute: AuthenticatedAboutYouRoute,
+  AuthenticatedFamilyRoute: AuthenticatedFamilyRoute,
   AuthenticatedInsightsRoute: AuthenticatedInsightsRoute,
   AuthenticatedMyReportsRoute: AuthenticatedMyReportsRoute,
   AuthenticatedProfileRoute: AuthenticatedProfileRoute,
   AuthenticatedRecordsRoute: AuthenticatedRecordsRoute,
   AuthenticatedReportsRoute: AuthenticatedReportsRoute,
+  AuthenticatedShareRoute: AuthenticatedShareRoute,
   AuthenticatedSymptomsRoute: AuthenticatedSymptomsRoute,
   AuthenticatedTrendsRoute: AuthenticatedTrendsRoute,
   AuthenticatedUploadRoute: AuthenticatedUploadRoute,
+  AuthenticatedAdminDoctorsRoute: AuthenticatedAdminDoctorsRoute,
   AuthenticatedInsightsReportIdRoute: AuthenticatedInsightsReportIdRoute,
   AuthenticatedRecordsRecordIdRoute: AuthenticatedRecordsRecordIdRoute,
   AuthenticatedReportsReportIdRoute: AuthenticatedReportsReportIdRoute,
@@ -474,9 +632,28 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
 const AuthenticatedRouteRouteWithChildren =
   AuthenticatedRouteRoute._addFileChildren(AuthenticatedRouteRouteChildren)
 
+interface DoctorRouteRouteChildren {
+  DoctorClinicCodeRoute: typeof DoctorClinicCodeRoute
+  DoctorJoinRoute: typeof DoctorJoinRoute
+  DoctorIndexRoute: typeof DoctorIndexRoute
+  DoctorPatientsShareIdRoute: typeof DoctorPatientsShareIdRoute
+}
+
+const DoctorRouteRouteChildren: DoctorRouteRouteChildren = {
+  DoctorClinicCodeRoute: DoctorClinicCodeRoute,
+  DoctorJoinRoute: DoctorJoinRoute,
+  DoctorIndexRoute: DoctorIndexRoute,
+  DoctorPatientsShareIdRoute: DoctorPatientsShareIdRoute,
+}
+
+const DoctorRouteRouteWithChildren = DoctorRouteRoute._addFileChildren(
+  DoctorRouteRouteChildren,
+)
+
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AuthenticatedRouteRoute: AuthenticatedRouteRouteWithChildren,
+  DoctorRouteRoute: DoctorRouteRouteWithChildren,
   AboutRoute: AboutRoute,
   AuthRoute: AuthRoute,
   ContactRoute: ContactRoute,

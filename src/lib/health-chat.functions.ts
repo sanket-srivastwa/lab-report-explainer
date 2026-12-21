@@ -28,12 +28,14 @@ export const askHealthChat = createServerFn({ method: "POST" })
     const { healthPicturePayload } = await import("@/lib/health-picture");
     const { RECORD_KIND_LABEL, parseRecord } = await import("@/lib/clinical-records");
 
+    const member = data.member_id ?? null;
+    if (member) { const { loadPerson } = await import("@/lib/family.server"); if (!await loadPerson(supabase, userId, member)) return { ok: false, error: "We couldn't find that family member." }; }
     let ctx: ChatContext;
     let payload: Record<string, unknown>;
     try {
       const { data: reportRows, error } = await supabase.from("reports")
         .select("id, title, lab_name, record_type, report_date, created_at, status, summary")
-        .eq("user_id", userId).eq("status", "done").order("created_at", { ascending: false }).limit(MAX_REPORTS);
+        .eq("user_id", userId).filter("member_id", member ? "eq" : "is", member).eq("status", "done").order("created_at", { ascending: false }).limit(MAX_REPORTS);
       if (error) throw new Error("Could not load your reports.");
       const reports = (reportRows ?? []).map(r => {
         const is_lab = (r.record_type ?? "lab_report") === "lab_report";
@@ -42,7 +44,7 @@ export const askHealthChat = createServerFn({ method: "POST" })
         return { id: r.id, label, date: r.report_date ?? r.created_at?.slice(0, 10) ?? null, is_lab };
       });
 
-      const { rows, events } = await loadHealthData(supabase, userId);
+      const { rows, events } = await loadHealthData(supabase, userId, member);
       const built = rows.length || events.length ? healthPicturePayload(rows, events) : null;
       const series = (built?.series ?? []).slice(0, MAX_TESTS);
       ctx = { reports, tests: series.map(s => ({ key: s.key, name: s.name })) };
@@ -62,7 +64,7 @@ export const askHealthChat = createServerFn({ method: "POST" })
       }
 
       payload = {
-        patient: await loadProfile(supabase).catch(() => null),
+        patient: await loadProfile(supabase, userId, member).catch(() => null),
         reports,
         results: series.map(s => ({ key: s.key, test: s.name, points: s.points.slice(-POINTS_PER_TEST).map(p => ({ date: p.date, value: p.value ?? p.value_raw, unit: p.unit, range: [p.ref_low, p.ref_high], status: p.direction })) })),
         health_picture: built?.payload ?? null,

@@ -11,7 +11,7 @@ import { safeReportDate } from "@/lib/report-date";
 import { profileCautions } from "@/lib/profile-caution";
 import { hasAiConsent, CONSENT_VERSION } from "@/lib/ai-consent";
 import { ProfileCaution } from "@/components/profile-caution";
-import { OwnerCheck } from "@/components/owner-check";
+import { newSince, OwnerCheck } from "@/components/owner-check";
 import { AiConsentDialog } from "@/components/ai-consent-dialog";
 
 afterEach(cleanup);
@@ -70,7 +70,9 @@ describe("Checking earlier reports", () => {
     ] });
     del.mockResolvedValueOnce(undefined);
     remember.mockResolvedValueOnce({ ok: true });
-    render(<OwnerCheck />);
+    const confirmed = vi.fn();
+    render(<OwnerCheck newCount={2} onConfirmed={confirmed} />);
+    expect(screen.getByText(/You added 2 new reports/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Check my reports" }));
     expect(await screen.findByText("2 reports may be someone else's")).toBeInTheDocument();
     fireEvent.click(screen.getAllByRole("button", { name: "Remove" })[0]!);
@@ -79,5 +81,14 @@ describe("Checking earlier reports", () => {
     fireEvent.click(screen.getByRole("button", { name: "It's mine" }));
     await waitFor(() => expect(remember).toHaveBeenCalledWith({ data: { name: "V Choudhary" } }));
     expect(await screen.findByText(/They all look like yours/)).toBeInTheDocument();
+    expect(confirmed).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole("button", { name: "Check again" })).toBeNull();
+  });
+
+  it("counts only reports added since the last confirmation", () => {
+    const reports = [{ status: "done", created_at: "2026-12-20T10:00:00Z" }, { status: "done", created_at: "2026-12-22T10:00:00Z" }, { status: "processing", created_at: "2026-12-22T11:00:00Z" }];
+    expect(newSince(reports, null)).toBe(2);
+    expect(newSince(reports, "2026-12-21T00:00:00Z")).toBe(1);
+    expect(newSince(reports, "2026-12-23T00:00:00Z")).toBe(0);
   });
 });

@@ -49,7 +49,7 @@ const chunk = <T,>(list: T[], n: number) => Array.from({ length: Math.ceil(list.
 
 const FIXED_DATE = new Date(Date.UTC(2000, 0, 1));
 async function fixed(doc: import("pdf-lib").PDFDocument) {
-  doc.setCreationDate(FIXED_DATE); doc.setModificationDate(FIXED_DATE); doc.setProducer("AI Lab Report Explainer"); doc.setCreator("AI Lab Report Explainer");
+  doc.setCreationDate(FIXED_DATE); doc.setModificationDate(FIXED_DATE); doc.setProducer("CareThread"); doc.setCreator("CareThread");
   return doc.save();
 }
 

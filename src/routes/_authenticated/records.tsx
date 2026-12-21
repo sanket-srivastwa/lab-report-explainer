@@ -7,14 +7,19 @@ import { DeleteReportButton } from "@/components/delete-report-button";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { RECORD_TYPES, RECORD_TYPE_LABEL, normalizeRecordType } from "@/lib/records";
+import { activeScope, memberOp, type Scope } from "@/lib/active-person";
+import { personKey } from "@/lib/family";
+import { PersonNote } from "@/components/person-picker";
 
-const recordsQuery = queryOptions({
-  queryKey: ["records"],
+const recordsQuery = (scope: Scope = activeScope()) => queryOptions({
+  queryKey: ["records", personKey(scope.personId)],
   queryFn: async () => {
-    const { data, error } = await supabase
+    let q = supabase
       .from("reports")
       .select("id, title, lab_name, record_type, report_date, created_at, status")
-      .order("created_at", { ascending: false });
+      .filter("member_id", memberOp(scope.personId), scope.personId);
+    if (scope.userId) q = q.eq("user_id", scope.userId);
+    const { data, error } = await q.order("created_at", { ascending: false });
     if (error) throw new Error("Could not load your records.");
     return data;
   },
@@ -32,15 +37,15 @@ export const Route = createFileRoute("/_authenticated/records")({
   },
   head: () => ({
     meta: [
-      { title: "My records · AI Lab Report Explainer" },
+      { title: "My records · CareThread" },
       { name: "description", content: "All your uploaded health records in one place." },
-      { property: "og:title", content: "My records · AI Lab Report Explainer" },
+      { property: "og:title", content: "My records · CareThread" },
       { property: "og:description", content: "All your uploaded health records in one place." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
     ],
   }),
-  loader: ({ context }) => context.queryClient.ensureQueryData(recordsQuery),
+  loader: ({ context }) => context.queryClient.ensureQueryData(recordsQuery()),
   pendingComponent: () => (
     <div className="space-y-3"><Skeleton className="h-8 w-48" /><Skeleton className="h-10 w-full" /><Skeleton className="h-20 w-full" /></div>
   ),
@@ -61,7 +66,7 @@ function fmt(d: string | null) {
 }
 
 function RecordsPage() {
-  const { data } = useSuspenseQuery(recordsQuery);
+  const { data } = useSuspenseQuery(recordsQuery());
   const search = Route.useSearch();
   const navigate = Route.useNavigate();
   const q = search.q ?? "";
@@ -88,6 +93,7 @@ function RecordsPage() {
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-semibold text-foreground">My records</h1>
+        <PersonNote />
         <p className="text-base text-muted-foreground">Everything you've uploaded, in one place.</p>
       </div>
 

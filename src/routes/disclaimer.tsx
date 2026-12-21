@@ -4,7 +4,7 @@ import { PublicPage, Section, publicHead } from "@/components/public-page";
 import { APP_NAME } from "@/lib/site-info";
 
 export const Route = createFileRoute("/disclaimer")({
-  head: publicHead("Medical disclaimer", "AI Lab Report Explainer is an educational tool. It does not diagnose or treat, and is not for emergencies."),
+  head: publicHead("Medical disclaimer", "CareThread is an educational tool. It does not diagnose or treat, and is not for emergencies."),
   component: Disclaimer,
 });
 

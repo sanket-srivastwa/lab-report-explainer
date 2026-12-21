@@ -15,7 +15,7 @@ export const processRecord = createServerFn({ method: "POST" })
   .handler(async ({ data, context }): Promise<ProcessRecordResult> => {
     const { supabase, userId } = context;
     const { data: report, error: readError } = await supabase.from("reports")
-      .select("id, user_id, file_path, report_date, lab_name, status, record_type").eq("id", data.report_id).maybeSingle();
+      .select("id, user_id, member_id, file_path, report_date, lab_name, status, record_type").eq("id", data.report_id).maybeSingle();
     if (readError || !report || report.user_id !== userId || !report.file_path?.startsWith(`${userId}/`)) return { ok: false, error: "You do not have access to this record." };
     if ((report.record_type ?? "lab_report") === "lab_report") return { ok: false, error: "Lab reports are analysed from the report page." };
     { const { takeQuota } = await import("@/lib/usage.server"); const q = await takeQuota(userId, "read"); if (!q.ok) return { ok: false, error: q.error }; }
@@ -42,7 +42,7 @@ export const processRecord = createServerFn({ method: "POST" })
       const { pageCount, ...stored } = record;
       const { safeReportDate } = await import("@/lib/report-date");
       const { birthDate } = await import("@/lib/health-data.server");
-      const dob = await birthDate(supabase);
+      const dob = await birthDate(supabase, userId, report.member_id);
       const summary: Record<string, Json> = { record: stored, file_hash: hash, pages: pageCount, timings: timer.timings, ai_calls: timer.aiCalls };
       const { error: saveError } = await supabase.from("reports").update({
         status: "done", summary,

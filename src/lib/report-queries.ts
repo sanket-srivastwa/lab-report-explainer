@@ -2,6 +2,8 @@ import { queryOptions } from "@tanstack/react-query";
 import { notFound } from "@tanstack/react-router";
 import { supabase } from "@/integrations/supabase/client";
 import { usableRows } from "@/lib/value-safety";
+import { activeScope, memberOp, type Scope } from "@/lib/active-person";
+import { personKey } from "@/lib/family";
 
 export const reportQuery = (id: string) =>
   queryOptions({
@@ -32,13 +34,16 @@ export const resultsQuery = (id: string) =>
     },
   });
 
-export const historyQuery = queryOptions({
-  queryKey: ["report-display-history"],
+/** Earlier numeric values of the same person, for "compared with last time". */
+export const historyQuery = (scope: Scope = activeScope()) => queryOptions({
+  queryKey: ["report-display-history", personKey(scope.personId)],
   queryFn: async () => {
-    const { data, error } = await supabase
+    let q = supabase
       .from("results")
       .select("test_key, test_name, value_numeric, unit, reports!inner(report_date, created_at)")
-      .not("value_numeric", "is", null);
+      .filter("reports.member_id", memberOp(scope.personId), scope.personId);
+    if (scope.userId) q = q.eq("reports.user_id", scope.userId);
+    const { data, error } = await q.not("value_numeric", "is", null);
     if (error) throw new Error("Could not load result history.");
     return usableRows(data);
   },

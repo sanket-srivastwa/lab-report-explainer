@@ -13,16 +13,16 @@ import { ProfileCaution } from "@/components/profile-caution";
 export const Route = createFileRoute("/_authenticated/insights")({
   validateSearch: insightsSearch,
   head: () => ({ meta: [
-    { title: "Insights · AI Lab Report Explainer" },
+    { title: "Insights · CareThread" },
     { name: "description", content: "How your lab results connect across every report, likely causes and the tests that would help." },
-    { property: "og:title", content: "Insights · AI Lab Report Explainer" },
+    { property: "og:title", content: "Insights · CareThread" },
     { property: "og:description", content: "How your lab results connect across every report, likely causes and the tests that would help." },
     { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" },
   ] }),
   loaderDeps: ({ search }) => ({ view: search.view }),
   loader: async ({ context, deps }) => {
-    if (deps.view !== "report") { await Promise.all([context.queryClient.ensureQueryData(trendsQuery), context.queryClient.ensureQueryData(healthRecordsQuery)]); return; }
-    const reports = await context.queryClient.ensureQueryData(reportsQuery);
+    if (deps.view !== "report") { await Promise.all([context.queryClient.ensureQueryData(trendsQuery()), context.queryClient.ensureQueryData(healthRecordsQuery())]); return; }
+    const reports = await context.queryClient.ensureQueryData(reportsQuery());
     const latest = insightReports(reports)[0];
     if (latest) await context.queryClient.ensureQueryData(reportQuery(latest.id));
   },

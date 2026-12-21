@@ -15,13 +15,15 @@ import { detectRecord, setRecordType } from "@/lib/detect-record.functions";
 import { TYPE_NAME, type Detection } from "@/lib/detect-record";
 import { normalizeRecordType, RECORD_TYPES, type RecordType } from "@/lib/records";
 import { deleteReport } from "@/lib/delete-report";
+import { activeScope } from "@/lib/active-person";
+import { PersonNote } from "@/components/person-picker";
 
 export const Route = createFileRoute("/_authenticated/upload")({
   head: () => ({
     meta: [
-      { title: "Upload report · AI Lab Report Explainer" },
+      { title: "Upload report · CareThread" },
       { name: "description", content: "Upload lab reports, prescriptions, imaging, endoscopy and biopsy reports." },
-      { property: "og:title", content: "Upload report · AI Lab Report Explainer" },
+      { property: "og:title", content: "Upload report · CareThread" },
       { property: "og:description", content: "Upload lab reports, prescriptions, imaging, endoscopy and biopsy reports." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
@@ -70,6 +72,8 @@ function UploadPage() {
   const [keeping, setKeeping] = useState<string | null>(null);
   /** A daily-limit message that must stay visible on the summary screens too. */
   const [notice, setNotice] = useState<string | null>(null);
+  /** Reports that turned out to be another family member's and were filed under them. */
+  const [movedNotes, setMovedNotes] = useState<string[]>([]);
   const prepared = useRef(new Map<string, Pick<Item, "prepared" | "error" | "duplicate">>());
   const chain = useRef<Promise<unknown>>(Promise.resolve());
   const doneSoFar = useRef<Done[]>([]);
@@ -80,7 +84,7 @@ function UploadPage() {
   const busy = phase === "preparing" || phase === "uploading";
   const photoCount = files.filter(f => kindOf(f) === "image").length;
 
-  function reset() { setPhase("idle"); setFiles([]); setItems([]); setError(null); setStatus(null); setPending([]); setDone(null); setDiscarded([]); setNotice(null); setSeparatePhotos(false); doneSoFar.current = []; }
+  function reset() { setPhase("idle"); setFiles([]); setItems([]); setError(null); setStatus(null); setPending([]); setDone(null); setDiscarded([]); setNotice(null); setMovedNotes([]); setSeparatePhotos(false); doneSoFar.current = []; }
 
   /** Converts each report to a PDF (once; results are cached) and checks for repeat uploads. */
   async function prepare(all: File[], separate: boolean) {
@@ -164,7 +168,7 @@ function UploadPage() {
       const { error: upErr } = await supabase.storage.from("reports").upload(path, new Blob([item.prepared!.bytes.slice()], { type: "application/pdf" }), { contentType: "application/pdf" });
       if (upErr) throw new Error("upload");
       const { data: report, error: insErr } = await supabase.from("reports")
-        .insert({ user_id: user.id, file_path: path, status: "uploaded", record_type: "lab_report", title: item.title.trim() || null, report_date: item.date || null }).select("id").single();
+        .insert({ user_id: user.id, member_id: activeScope().personId, file_path: path, status: "uploaded", record_type: "lab_report", title: item.title.trim() || null, report_date: item.date || null }).select("id").single();
       if (insErr || !report) throw new Error("save");
       setStatus(`Working out what kind of report ${item.label} is${of}…`);
       const r = await detect({ data: { report_id: report.id, label: item.label, ...(mine ? { mine: true } : {}) } }).catch(() => null);
@@ -173,6 +177,7 @@ function UploadPage() {
       // Daily limit reached: don't leave an unread report behind.
       if (r && !r.ok && "limited" in r && r.limited) { await deleteReport(report.id).catch(() => undefined); return { kind: "limited", message: r.error }; }
       const label = item.title.trim() || item.label;
+      if (r?.ok && r.moved) { const to = r.moved.member_id ? `${r.moved.name}'s reports` : "your own reports"; setMovedNotes(n => [...n, `"${item.label}" looks like ${r.moved!.member_id ? r.moved!.name + "'s" : "yours"}, so it was filed under ${to}.`]); }
       if (r?.ok && r.confident) { start(report.id, path, r.detection.type, r.detection.description, label); return { kind: "started" }; }
       return { kind: "unsure", pending: { id: report.id, path, label, detection: r?.ok ? r.detection : null } };
     } catch {
@@ -187,6 +192,7 @@ function UploadPage() {
     doneSoFar.current = [];
     setDiscarded([]);
     setNotice(null);
+    setMovedNotes([]);
     const unsure: Pending[] = [];
     const failed: string[] = [];
     const removed: Discarded[] = [];
@@ -235,7 +241,7 @@ function UploadPage() {
     if (!rest.length) finish();
   }
 
-  const notYours = (dark: boolean) => <NotYours items={discarded} dark={dark} keeping={keeping} onKeep={d => void keepMine(d)} note={notice} />;
+  const notYours = (dark: boolean) => <>{movedNotes.map(t => <p key={t} role="status" className="rounded-xl bg-muted p-4 text-base text-foreground">{t}</p>)}<NotYours items={discarded} dark={dark} keeping={keeping} onKeep={d => void keepMine(d)} note={notice} /></>;
   if (done?.length === 1) return <NextStep id={done[0]!.id} isLab={done[0]!.isLab} readAs={done[0]!.readAs} onAnother={reset} notices={notYours(true)} />;
   if (done && done.length > 1) return <BatchDone reports={done} onAnother={reset} notices={notYours(true)} />;
 
@@ -268,6 +274,7 @@ function UploadPage() {
       </Link>
       <div>
         <h1 className="text-2xl font-semibold text-foreground">Upload reports</h1>
+        <PersonNote />
         <p className="text-base text-muted-foreground">Any medical report: lab tests, prescriptions, scans, endoscopy, biopsy or discharge summaries. We'll work out what each one is.</p>
       </div>
 

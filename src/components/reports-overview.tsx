@@ -13,6 +13,7 @@ import { countByStatus, normalizeStatus, RESULT_STATUSES, STATUS_LABEL } from "@
 import { parseTrend, normalizeRecordType, RECORD_TYPE_LABEL } from "@/lib/records";
 import { parseInsights } from "@/lib/insights";
 import { newestReports, reportDate, selectedReportId, snapshotHeadline, type ReportEntry } from "@/lib/reports-overview";
+import { PersonNote } from "@/components/person-picker";
 
 const BAR_COLOR = { green: "bg-status-green-fg", yellow: "bg-status-yellow-fg", red: "bg-status-red-fg", needs_review: "bg-status-review-fg" } as const;
 const ICON_COLOR = { green: "text-status-green-fg", yellow: "text-status-yellow-fg", red: "text-status-red-fg", needs_review: "text-status-review-fg" } as const;
@@ -55,7 +56,7 @@ export function ReportsOverview({ reports, rows, requested, onSelect, renderDeta
 
   return <div className="min-w-0 space-y-10">
     <header className="flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
-      <div className="min-w-0"><h1 className="text-3xl font-semibold tracking-tight">My reports</h1>{latest && <p className="mt-1 text-muted-foreground">Latest report: {dateLabel(latest)}</p>}</div>
+      <div className="min-w-0"><h1 className="text-3xl font-semibold tracking-tight">My reports</h1><PersonNote />{latest && <p className="mt-1 text-muted-foreground">Latest report: {dateLabel(latest)}</p>}</div>
       <Button asChild size="lg" className="h-14 w-full rounded-xl px-8 text-lg shadow-card sm:w-auto"><Link to="/upload"><Upload className="size-5" aria-hidden />Upload report</Link></Button>
     </header>
 

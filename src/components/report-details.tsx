@@ -17,6 +17,7 @@ import {
 import { parseInsights } from "@/lib/insights";
 import { ValueAlerts } from "@/components/value-alerts";
 import { ReportDateEdit } from "@/components/report-date-edit";
+import { OpenOriginal } from "@/components/open-original";
 import { reportQuery, resultsQuery, historyQuery } from "@/lib/report-queries";
 
 type Filter = "all" | ResultStatus;
@@ -127,7 +128,7 @@ export function ReportDetails({ reportId, filterValue, onFilterChange, inline = 
     refetchInterval: processing || explaining ? 2000 : false,
   });
 
-  const { data: history } = useSuspenseQuery({ ...historyQuery, refetchInterval: processing ? 3000 : false });
+  const { data: history } = useSuspenseQuery({ ...historyQuery(), refetchInterval: processing ? 3000 : false });
 
   const counts = countByStatus(results);
   const visible = filter === "all" ? results : results.filter((r) => normalizeStatus(r.status) === filter);
@@ -162,6 +163,7 @@ export function ReportDetails({ reportId, filterValue, onFilterChange, inline = 
         <Heading className="text-3xl font-semibold text-foreground">{report.title || report.lab_name || "Lab report"}</Heading>
         {report.title && report.lab_name && <p className="text-base text-muted-foreground">{report.lab_name}</p>}
         <ReportDateEdit reportId={report.id} date={report.report_date} />
+        <div className="mt-2"><OpenOriginal filePath={report.file_path} /></div>
       </div>
 
       {report.status === "done" && <ValueAlerts results={results} />}

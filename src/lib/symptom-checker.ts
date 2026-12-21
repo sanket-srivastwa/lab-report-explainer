@@ -38,6 +38,12 @@ const RED_FLAGS: { id: EmergencySign; pattern: RegExp }[] = [
 const NEGATED = /\b(no|not|never|without|denies|don'?t|doesn'?t|didn'?t|haven'?t)\b[^.,;]{0,30}$/i;
 
 /** Red flags the patient reported in free text, ignoring simple negations like "no chest pain". */
+/** When the AI gives no summary: lead with the top cause rather than an empty thank-you. */
+const fallbackSummary = (causes: { title: string }[]) => {
+  const top = causes.map(c => cleanHealthText(c.title)).find(Boolean);
+  return top ? `Your answers fit best with ${/^[A-Z][a-z]/.test(top) ? top.charAt(0).toLowerCase() + top.slice(1) : top}. Discuss this with a doctor.` : "Your answers didn't point to one clear cause. A doctor can examine you and suggest the right tests.";
+};
+
 export function redFlagsInText(text: string): EmergencySign[] {
   const found = new Set<EmergencySign>();
   for (const { id, pattern } of RED_FLAGS) {
@@ -149,6 +155,8 @@ export const interviewInputSchema = z.object({
   emergency: z.array(z.string()).max(EMERGENCY_SIGNS.length),
   answers: z.array(z.object({ question: z.string().max(300), answer: z.string().max(MAX_ANSWER), note: z.string().max(300).optional(), about: z.string().max(200).optional() })).max(MAX_QUESTIONS_EXTENDED + 2),
   focus_report_id: z.string().uuid().nullable().optional(),
+  /** Which person on the account (null or missing = the account holder). */
+  member_id: z.string().uuid().nullable().optional(),
 });
 export type InterviewInput = z.infer<typeof interviewInputSchema>;
 
@@ -220,7 +228,7 @@ export function sanitizeStep(raw: InterviewStepAi, answered: number, cap = MAX_Q
   return {
     kind: "done", working_causes, focus,
     result: {
-      summary: cleanHealthText(r?.summary) ?? "Thanks for answering. Here is how your answers fit with your reports.",
+      summary: cleanHealthText(r?.summary) ?? fallbackSummary(r?.likely_causes ?? []),
       value_insights: (r?.value_insights ?? []).slice(0, 10).flatMap(v => { const item = cleanHealthText(v.item); const meaning = cleanHealthText(v.meaning); return item && meaning ? [{ item, meaning }] : []; }),
       likely_causes: (r?.likely_causes ?? []).slice(0, 5).flatMap(c => { const title = cleanHealthText(c.title); const evidence_for = cleanList(c.evidence_for); return title && evidence_for.length ? [{ ...c, title, evidence_for, evidence_against: cleanList(c.evidence_against), what_would_confirm: cleanHealthText(c.what_would_confirm) ?? "" }] : []; }),
       tests_to_upload: groupIntoPanels((r?.tests_to_upload ?? []).slice(0, 10).flatMap(t => { const test = cleanHealthText(t.test); const reason = cleanHealthText(t.reason); return test && reason ? [{ test, reason, kind: t.kind, includes: cleanList(t.includes ?? []) }] : []; })).slice(0, 6),
