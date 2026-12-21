@@ -14,7 +14,7 @@ export const Route = createFileRoute("/_authenticated/insights_/$reportId")({
     { property: "og:description", content: "Review saved possible explanations and questions to discuss with your doctor for this lab report." },
     { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" },
   ] }),
-  loader: ({ context, params }) => Promise.all([context.queryClient.ensureQueryData(reportsQuery), context.queryClient.ensureQueryData(reportQuery(params.reportId))]),
+  loader: ({ context, params }) => Promise.all([context.queryClient.ensureQueryData(reportsQuery()), context.queryClient.ensureQueryData(reportQuery(params.reportId))]),
   pendingComponent: ReportsLoading,
   errorComponent: InsightsError,
   notFoundComponent: InsightsNotFound,

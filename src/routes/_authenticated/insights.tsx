@@ -21,8 +21,8 @@ export const Route = createFileRoute("/_authenticated/insights")({
   ] }),
   loaderDeps: ({ search }) => ({ view: search.view }),
   loader: async ({ context, deps }) => {
-    if (deps.view !== "report") { await Promise.all([context.queryClient.ensureQueryData(trendsQuery), context.queryClient.ensureQueryData(healthRecordsQuery)]); return; }
-    const reports = await context.queryClient.ensureQueryData(reportsQuery);
+    if (deps.view !== "report") { await Promise.all([context.queryClient.ensureQueryData(trendsQuery()), context.queryClient.ensureQueryData(healthRecordsQuery())]); return; }
+    const reports = await context.queryClient.ensureQueryData(reportsQuery());
     const latest = insightReports(reports)[0];
     if (latest) await context.queryClient.ensureQueryData(reportQuery(latest.id));
   },

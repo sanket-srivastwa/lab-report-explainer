@@ -149,6 +149,8 @@ export const interviewInputSchema = z.object({
   emergency: z.array(z.string()).max(EMERGENCY_SIGNS.length),
   answers: z.array(z.object({ question: z.string().max(300), answer: z.string().max(MAX_ANSWER), note: z.string().max(300).optional(), about: z.string().max(200).optional() })).max(MAX_QUESTIONS_EXTENDED + 2),
   focus_report_id: z.string().uuid().nullable().optional(),
+  /** Which person on the account (null or missing = the account holder). */
+  member_id: z.string().uuid().nullable().optional(),
 });
 export type InterviewInput = z.infer<typeof interviewInputSchema>;
 

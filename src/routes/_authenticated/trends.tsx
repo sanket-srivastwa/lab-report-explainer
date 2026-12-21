@@ -16,14 +16,14 @@ export const Route = createFileRoute("/_authenticated/trends")({
     { property: "og:type", content: "website" },
     { name: "twitter:card", content: "summary" },
   ] }),
-  loader: ({ context }) => context.queryClient.ensureQueryData(trendsQuery),
+  loader: ({ context }) => context.queryClient.ensureQueryData(trendsQuery()),
   pendingComponent: () => <div className="space-y-3"><Skeleton className="h-8 w-48" /><Skeleton className="h-80 w-full" /></div>,
   errorComponent: TrendsError,
   component: TrendsPage,
 });
 
 function TrendsPage() {
-  const { data } = useSuspenseQuery(trendsQuery);
+  const { data } = useSuspenseQuery(trendsQuery());
   const search = Route.useSearch();
   const navigate = Route.useNavigate();
   return <TrendsView rows={data} {...(search.test ? { selectedKey: search.test } : {})} onSelect={test => { void navigate({ to: ".", search: test ? { test } : {}, replace: true }); }} />;

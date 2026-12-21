@@ -1,3 +1,4 @@
+import { PersonNote } from "@/components/person-picker";
 import { useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { LineChart, ChevronRight, Upload } from "lucide-react";
@@ -50,6 +51,7 @@ export function TrendsView({
   return (
     <div className="min-w-0 space-y-8">
       <h1 className="text-2xl font-semibold text-foreground">Trends</h1>
+      <PersonNote />
       <div className="space-y-3 border-b border-border pb-6">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:gap-4">
           <div className="w-full space-y-2 sm:w-80">

@@ -20,6 +20,8 @@ import { DoctorFinder } from "@/components/doctor-finder";
 import { specialtiesIn } from "@/lib/doctors";
 import type { profileLines } from "@/lib/patient-profile";
 import { buildParameters, fullDate, shortDate } from "@/lib/trends-presentation";
+import { activeScope, memberArg } from "@/lib/active-person";
+import { personKey } from "@/lib/family";
 
 const Card = ({ children, className = "" }: { children: React.ReactNode; className?: string }) => <div className={`rounded-xl border border-border bg-card p-5 shadow-card ${className}`}>{children}</div>;
 const H2 = ({ children, sub }: { children: React.ReactNode; sub?: string }) => <div><h2 className="text-xl font-semibold">{children}</h2>{sub && <p className="text-sm text-muted-foreground">{sub}</p>}</div>;
@@ -31,8 +33,8 @@ const STRENGTH: Record<"strong" | "moderate" | "weak", { label: string; classNam
 
 /** Cross-report view: code links related results instantly; the AI ranking loads after. Sections fold so the page stays short. */
 export function HealthPicturePage({ about = [] }: { about?: ReturnType<typeof profileLines> }) {
-  const { data: rows } = useSuspenseQuery(trendsQuery);
-  const { data: records } = useSuspenseQuery(healthRecordsQuery);
+  const { data: rows } = useSuspenseQuery(trendsQuery());
+  const { data: records } = useSuspenseQuery(healthRecordsQuery());
   const series = useMemo(() => buildSeries(rows), [rows]);
   const events = useMemo(() => recordEvents(records), [records]);
   const clusters = useMemo(() => findConnectedClusters(series, events), [series, events]);
@@ -41,10 +43,10 @@ export function HealthPicturePage({ about = [] }: { about?: ReturnType<typeof pr
   const hasData = rows.length > 0 || events.length > 0;
   const generate = useServerFn(generateHealthPicture);
   const ai = useQuery({
-    queryKey: ["health-picture", fingerprint],
+    queryKey: ["health-picture", personKey(activeScope().personId), fingerprint],
     enabled: hasData,
     staleTime: Infinity, gcTime: Infinity, retry: false, refetchOnWindowFocus: false,
-    queryFn: async (): Promise<HealthPicture> => { const r = await generate(); if (!r.ok) throw new Error(r.error); return r.picture; },
+    queryFn: async (): Promise<HealthPicture> => { const r = await generate({ data: memberArg() }); if (!r.ok) throw new Error(r.error); return r.picture; },
   });
   const picture = ai.data;
   // Only the first finding and the top cause start open.

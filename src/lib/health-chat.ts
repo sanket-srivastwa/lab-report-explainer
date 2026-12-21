@@ -22,6 +22,8 @@ export const chatInputSchema = z.object({
     .min(1).transform(m => m.slice(-MAX_CHAT_HISTORY)),
   // The report open on screen, if any, so "this report" means something.
   report_id: uuid.nullable().optional(),
+  /** Which person on the account (null or missing = the account holder). */
+  member_id: uuid.nullable().optional(),
 }).refine(d => d.messages[d.messages.length - 1]?.role === "user", { message: "The last message must be the user's." })
   .refine(d => d.messages[d.messages.length - 1]!.text.length <= MAX_CHAT_TEXT, { message: "Message too long." });
 export type ChatInput = z.input<typeof chatInputSchema>;

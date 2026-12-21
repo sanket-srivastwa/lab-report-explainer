@@ -21,6 +21,7 @@ export const nextQuestion = createServerFn({ method: "POST" })
     const { loadHealthData, loadFocusReport, loadProfile } = await import("@/lib/health-data.server");
     const { healthPicturePayload } = await import("@/lib/health-picture");
     const { generateInterviewStep } = await import("@/lib/symptom-checker.server");
+    if (data.member_id) { const { loadPerson } = await import("@/lib/family.server"); if (!await loadPerson(supabase, userId, data.member_id)) return { ok: false, error: "We couldn't find that family member." }; }
     let focus: FocusSummary | null = null;
     if (data.focus_report_id) {
       const loaded = await loadFocusReport(supabase, userId, data.focus_report_id);
@@ -32,7 +33,7 @@ export const nextQuestion = createServerFn({ method: "POST" })
     let reports: unknown = null;
     let agenda: AgendaItem[] = [];
     try {
-      const { rows, events } = await loadHealthData(supabase, userId);
+      const { rows, events } = await loadHealthData(supabase, userId, data.member_id ?? null);
       const built = rows.length || events.length ? healthPicturePayload(rows, events) : null;
       reports = built?.payload ?? null;
       // Code decides which values the questions must cover, so they are always tied to the reports.
@@ -45,7 +46,7 @@ export const nextQuestion = createServerFn({ method: "POST" })
     const cap = maxQuestions(agenda.length);
     const target = currentTarget(agenda, data.answers);
     try {
-      const profile = await loadProfile(supabase).catch(() => null);
+      const profile = await loadProfile(supabase, userId, data.member_id ?? null).catch(() => null);
       const focus_report = focus && { type: focus.is_lab ? "lab report" : focus.label, date: focus.date, impression: focus.impression };
       const payload = {
         patient: profile, focus_report,

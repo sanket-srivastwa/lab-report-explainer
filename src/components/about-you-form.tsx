@@ -39,6 +39,8 @@ export function HealthProfileForm({ initial, onSave, submitLabel = "Save", showO
   const weightKg = weightUnit === "kg" ? num(d.weight) : round1(num(d.weight) * 0.453592);
   const age = d.dob ? ageYears(d.dob) : null;
   const showPregnancy = asksPregnancy(d.sex, age);
+  // Smoking and alcohol questions are not asked about children.
+  const isChild = age != null && age >= 0 && age < 13;
   const liveBmi = heightCm > 0 && weightKg > 0 ? bmi(heightCm, weightKg) : null;
 
   async function submit(e: React.FormEvent) {
@@ -49,7 +51,7 @@ export function HealthProfileForm({ initial, onSave, submitLabel = "Save", showO
       conditions: d.no_conditions ? [] : d.conditions, conditions_other: d.no_conditions ? "" : d.conditions_other, no_conditions: d.no_conditions,
       allergies: d.no_allergies ? "" : d.allergies, no_allergies: d.no_allergies,
       medicines: d.no_medicines ? "" : d.medicines, no_medicines: d.no_medicines,
-      smoking: d.smoking || null, alcohol: d.alcohol || null, family_history: d.family_history,
+      smoking: isChild ? null : d.smoking || null, alcohol: isChild ? null : d.alcohol || null, family_history: d.family_history,
     });
     if (!parsed.success) {
       const errs: Record<string, string> = {};
@@ -130,10 +132,10 @@ export function HealthProfileForm({ initial, onSave, submitLabel = "Save", showO
         <Textarea id="medicines" rows={2} maxLength={MAX_TEXT} placeholder="Include supplements" value={d.medicines} disabled={d.no_medicines} onChange={e => set("medicines", e.target.value)} />
         {noneBox("no_medicines", "None")}
       </div>
-      <div className="grid gap-5 sm:grid-cols-2">
+      {!isChild && <div className="grid gap-5 sm:grid-cols-2">
         {radios("smoking", SMOKING_OPTIONS, "Do you smoke?")}
         {radios("alcohol", ALCOHOL_OPTIONS, "Do you drink alcohol?")}
-      </div>
+      </div>}
       {chipGroup("family_history", FAMILY_CHIPS, "Runs in your close family (parents, brothers, sisters)")}
     </section>}
 

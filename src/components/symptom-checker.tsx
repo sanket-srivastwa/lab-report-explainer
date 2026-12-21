@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useContext, useEffect, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { AlertTriangle, ArrowDown, Check, ArrowLeft, ArrowRight, ArrowUp, ClipboardList, FileText, FlaskConical, Info, Loader2, MapPin, Minus, Phone, Printer, RotateCcw, Sparkles, Stethoscope, Undo2, Upload } from "lucide-react";
@@ -13,6 +13,12 @@ import { ImmersiveShell } from "@/components/immersive-shell";
 import { DoctorFinder } from "@/components/doctor-finder";
 import { specialtiesIn } from "@/lib/doctors";
 import { EMERGENCY_SIGNS, insightFor, MAX_ANSWER, MAX_COMPLAINT, MAX_QUESTIONS, redFlagsInText, type EmergencySign, type AgendaItem, type FocusItem, type InterviewAnswer, type InterviewStep } from "@/lib/symptom-checker";
+import { activeScope, memberArg } from "@/lib/active-person";
+import { personKey } from "@/lib/family";
+import { PersonNote } from "@/components/person-picker";
+import { PastSymptomChecks } from "@/components/past-symptom-checks";
+import { saveSymptomCheck } from "@/lib/symptom-history";
+import { QueryClientContext } from "@tanstack/react-query";
 
 type QuestionStep = Extract<InterviewStep, { kind: "question" }>;
 type DoneStep = Extract<InterviewStep, { kind: "done" }>;
@@ -31,14 +37,16 @@ const INITIAL: State = { phase: "intro", complaint: null, focusReportId: null, e
 // No checklist first: questions start straight from the reports. Code still checks every answer for red flags.
 const startFor = (reportId?: string): State => reportId ? { ...INITIAL, phase: "interview", focusReportId: reportId } : INITIAL;
 export const WAIT_MS = 3000;
-const STORAGE_KEY = "symptom-check-v2";
-const load = (): State | null => { try { const raw = sessionStorage.getItem(STORAGE_KEY); return raw ? JSON.parse(raw) as State : null; } catch { return null; } };
-const save = (s: State) => { try { sessionStorage.setItem(STORAGE_KEY, JSON.stringify(s)); } catch { /* private mode: progress is kept in memory only */ } };
-const clear = () => { try { sessionStorage.removeItem(STORAGE_KEY); } catch { /* ignore */ } };
+// Kept per person on the account, so switching person never mixes answers.
+const STORAGE_KEY_BASE = "symptom-check-v2";
+const STORAGE_KEY_OF = () => `${STORAGE_KEY_BASE}:${personKey(activeScope().personId)}`;
+const load = (): State | null => { try { const raw = sessionStorage.getItem(STORAGE_KEY_OF()); return raw ? JSON.parse(raw) as State : null; } catch { return null; } };
+const save = (s: State) => { try { sessionStorage.setItem(STORAGE_KEY_OF(), JSON.stringify(s)); } catch { /* private mode: progress is kept in memory only */ } };
+const clear = () => { try { sessionStorage.removeItem(STORAGE_KEY_OF()); } catch { /* ignore */ } };
 // "Start over" keeps the check it replaced, so it can be undone until the new check gets its first answer.
-const PREV_KEY = "symptom-check-prev";
-const loadPrev = (): State | null => { try { const raw = sessionStorage.getItem(PREV_KEY); return raw ? JSON.parse(raw) as State : null; } catch { return null; } };
-const savePrev = (s: State | null) => { try { if (s) sessionStorage.setItem(PREV_KEY, JSON.stringify(s)); else sessionStorage.removeItem(PREV_KEY); } catch { /* ignore */ } };
+const PREV_KEY_OF = () => `symptom-check-prev:${personKey(activeScope().personId)}`;
+const loadPrev = (): State | null => { try { const raw = sessionStorage.getItem(PREV_KEY_OF()); return raw ? JSON.parse(raw) as State : null; } catch { return null; } };
+const savePrev = (s: State | null) => { try { if (s) sessionStorage.setItem(PREV_KEY_OF(), JSON.stringify(s)); else sessionStorage.removeItem(PREV_KEY_OF()); } catch { /* ignore */ } };
 
 const Card = ({ children, className = "" }: { children: React.ReactNode; className?: string }) => <div className={`rounded-xl border border-border bg-card p-5 shadow-card ${className}`}>{children}</div>;
 const STRENGTH_LABEL = { strong: "Strong evidence", moderate: "Moderate evidence", weak: "Weak evidence" } as const;
@@ -59,6 +67,8 @@ export function SymptomChecker({ fromReports = false, reportId, hasReports = tru
   const [reportFailed, setReportFailed] = useState(false);
   const [previous, setPrevious] = useState<State | null>(null);
   const ask = useServerFn(nextQuestion);
+  // Optional: tests render this page without a query client.
+  const queryClient = useContext(QueryClientContext);
 
   useEffect(() => {
     const s = load();
@@ -89,7 +99,7 @@ export function SymptomChecker({ fromReports = false, reportId, hasReports = tru
   async function advance(next: State) {
     setState(next); setLoading(true); setError(null);
     try {
-      const r = await ask({ data: { complaint: next.complaint, emergency: next.emergency, answers: next.turns.flatMap(t => t.answer ? [t.answer] : []), focus_report_id: next.focusReportId } });
+      const r = await ask({ data: { complaint: next.complaint, emergency: next.emergency, answers: next.turns.flatMap(t => t.answer ? [t.answer] : []), focus_report_id: next.focusReportId, ...memberArg() } });
       if (!r.ok) {
         if (r.waiting) { setState({ ...next, phase: "waiting" }); return; }
         if (r.report_failed) setReportFailed(true);
@@ -97,7 +107,10 @@ export function SymptomChecker({ fromReports = false, reportId, hasReports = tru
       }
       const step = r.step;
       if (step.kind === "urgent") setState({ ...next, phase: "urgent", urgent: step.signs });
-      else if (step.kind === "done") setState({ ...next, phase: "done", done: step });
+      else if (step.kind === "done") {
+        setState({ ...next, phase: "done", done: step });
+        void saveSymptomCheck(next.complaint, next.turns.flatMap(t => t.answer ? [t.answer] : []), step).then(() => queryClient?.invalidateQueries({ queryKey: ["symptom-checks"] }));
+      }
       else setState({ ...next, phase: "interview", turns: [...next.turns, { step }] });
     } catch { setError("We couldn't prepare the next question. Please try again."); }
     finally { setLoading(false); }
@@ -206,7 +219,7 @@ export function SymptomChecker({ fromReports = false, reportId, hasReports = tru
   return <div className="mx-auto max-w-5xl space-y-6">
     <div className="flex flex-wrap items-start justify-between gap-3">
       <div>
-        <h1 className="flex items-center gap-2 text-3xl font-semibold"><Stethoscope className="size-7 text-primary" aria-hidden />Symptom check</h1>
+        <h1 className="flex items-center gap-2 text-3xl font-semibold"><Stethoscope className="size-7 text-primary" aria-hidden />Symptom check</h1><PersonNote />
         <p className="mt-1 text-muted-foreground">{state.focusReportId ? "A few questions, one at a time, about the results in the report you just uploaded." : hasReports ? "A few questions, one at a time, like a doctor taking your history. Your reports are used to choose them." : "A few questions, one at a time, like a doctor taking your history. At the end you'll see which tests would help find the cause."}</p>
       </div>
       {state.phase !== "intro" && <Button variant="ghost" size="sm" onClick={restart} className="print:hidden"><RotateCcw aria-hidden />Start over</Button>}
@@ -217,6 +230,7 @@ export function SymptomChecker({ fromReports = false, reportId, hasReports = tru
     {shellClosed && state.phase !== "intro" && state.phase !== "done" && <Button variant="outline" onClick={() => setShellClosed(false)} className="print:hidden">Back to full screen</Button>}
 
     {state.phase === "done" && state.done && <Result step={state.done} answers={answers} complaint={state.complaint} onBack={back} about={about} hasReports={hasReports || !!state.focusReportId} />}
+    <PastSymptomChecks />
     <p className="border-t border-border pt-4 text-sm text-muted-foreground">This check suggests likely causes to discuss with a doctor. It is not a diagnosis and does not replace an examination. If you feel very unwell, seek urgent care.</p>
   </div>;
 }

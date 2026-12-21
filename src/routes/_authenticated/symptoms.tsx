@@ -25,7 +25,7 @@ export const Route = createFileRoute("/_authenticated/symptoms")({
 function Page() {
   const { from, report, complaint } = Route.useSearch();
   const { user } = Route.useRouteContext();
-  const { data: reports } = useQuery(reportsQuery);
+  const { data: reports } = useQuery(reportsQuery());
   // Until the list loads, assume there are reports so nobody sees the wrong intro flash.
   const hasReports = reports ? reports.some(r => r.status === "done") : true;
   return <div className="space-y-6"><ProfileCaution profile={readProfile(user.user_metadata)} /><SymptomChecker key={`${report ?? "none"}:${complaint ?? ""}`} initialComplaint={complaint} fromReports={from === "insights"} reportId={report} hasReports={hasReports} about={profileLines(readProfile(user.user_metadata))} immersive={!!report} /></div>;

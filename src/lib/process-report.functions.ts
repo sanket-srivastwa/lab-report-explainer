@@ -13,7 +13,7 @@ export const processReport = createServerFn({ method: "POST" })
   .handler(async ({ data, context }): Promise<ProcessReportResult> => {
     const { supabase, userId } = context;
     const { data: report, error: readError } = await supabase.from("reports")
-      .select("id, user_id, file_path, report_date, status, record_type").eq("id", data.report_id).maybeSingle();
+      .select("id, user_id, member_id, file_path, report_date, status, record_type").eq("id", data.report_id).maybeSingle();
     if (readError || !report || report.user_id !== userId || report.file_path !== data.file_path || !data.file_path.startsWith(`${userId}/`)) {
       return { ok: false, status: 403, error: "You do not have access to this report." };
     }
@@ -56,7 +56,7 @@ export const processReport = createServerFn({ method: "POST" })
       // Dates in the future, before 1950 or before the patient's birth are dropped (they'd misorder trends).
       const { safeReportDate } = await import("@/lib/report-date");
       const { birthDate } = await import("@/lib/health-data.server");
-      const dob = await birthDate(supabase);
+      const dob = await birthDate(supabase, userId, report.member_id);
       const date = safeReportDate(report.report_date, { dob }) ?? safeReportDate(extracted.report_date, { dob });
       const previous: import("@/lib/report-analysis").PreviousResult[] = [];
       if (date) await timer.time("history_read", async () => {

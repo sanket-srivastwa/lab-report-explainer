@@ -9,6 +9,7 @@ import { reportsQuery } from "@/lib/reports-query";
 import { reportQuery } from "@/lib/report-queries";
 import { insightReports, type InsightSection } from "@/lib/insights-presentation";
 import { reportDate, type ReportEntry } from "@/lib/reports-overview";
+import { PersonNote } from "@/components/person-picker";
 
 /** Switch between the cross-report health picture and single-report insights. */
 export function InsightsViewTabs({ active }: { active: "all" | "report" }) {
@@ -27,12 +28,12 @@ export function InsightsError({ error, reset }: ErrorComponentProps) {
   return <div role="alert" className="space-y-4"><p>{error instanceof Error ? error.message : "Could not load insights."}</p><Button variant="outline" onClick={() => { void router.invalidate(); reset(); }}>Try again</Button></div>;
 }
 export function InsightsPage({ reportId, section, onSectionChange, onReportChange }: { reportId?: string; section: InsightSection; onSectionChange: (section: InsightSection) => void; onReportChange: (id: string) => void }) {
-  const { data: allReports } = useSuspenseQuery(reportsQuery);
+  const { data: allReports } = useSuspenseQuery(reportsQuery());
   const reports = insightReports(allReports);
   const selected = reportId ?? reports[0]?.id;
   return <div className="space-y-6">
     <div className="flex flex-wrap gap-x-6 gap-y-2 print:hidden"><Button asChild variant="link" className="h-auto px-0"><Link to="/trends"><ArrowLeft aria-hidden />Back to Trends</Link></Button>{selected && <Button asChild variant="link" className="h-auto px-0"><Link to="/reports/$reportId" params={{ reportId: selected }}><ArrowLeft aria-hidden />Back to report</Link></Button>}</div>
-    {!selected ? <><h1 className="text-3xl font-semibold">Insights</h1><div className="space-y-4 py-12 text-center"><FileText className="mx-auto size-10 text-primary" aria-hidden /><h2 className="text-xl font-semibold">No reports yet</h2><p className="text-muted-foreground">Upload a lab report to see possible explanations for your results.</p><Button asChild><Link to="/upload"><Upload aria-hidden />Upload report</Link></Button></div></> : <Suspense fallback={<ReportsLoading />}><SelectedInsights key={selected} reportId={selected} reports={reports} section={section} onSectionChange={onSectionChange} onReportChange={onReportChange} /></Suspense>}
+    {!selected ? <><h1 className="text-3xl font-semibold">Insights</h1><PersonNote /><div className="space-y-4 py-12 text-center"><FileText className="mx-auto size-10 text-primary" aria-hidden /><h2 className="text-xl font-semibold">No reports yet</h2><p className="text-muted-foreground">Upload a lab report to see possible explanations for your results.</p><Button asChild><Link to="/upload"><Upload aria-hidden />Upload report</Link></Button></div></> : <Suspense fallback={<ReportsLoading />}><SelectedInsights key={selected} reportId={selected} reports={reports} section={section} onSectionChange={onSectionChange} onReportChange={onReportChange} /></Suspense>}
   </div>;
 }
 function SelectedInsights({ reportId, reports, section, onSectionChange, onReportChange }: { reportId: string; reports: ReportEntry[]; section: InsightSection; onSectionChange: (section: InsightSection) => void; onReportChange: (id: string) => void }) {

@@ -19,7 +19,7 @@ export const checkMyReports = createServerFn({ method: "POST" })
   .handler(async ({ context }): Promise<OwnerCheckResult> => {
     const { supabase, userId } = context;
     const { data: reports, error } = await supabase.from("reports").select("id, file_path, title, lab_name, report_date, record_type")
-      .eq("user_id", userId).eq("status", "done").not("file_path", "is", null).order("created_at", { ascending: false }).limit(OWNER_CHECK_MAX);
+      .eq("user_id", userId).is("member_id", null).eq("status", "done").not("file_path", "is", null).order("created_at", { ascending: false }).limit(OWNER_CHECK_MAX);
     if (error) return { ok: false, error: "We couldn't load your reports." };
     const { data: u } = await supabase.auth.getUser();
     const meta: Record<string, unknown> = u.user?.user_metadata ?? {};

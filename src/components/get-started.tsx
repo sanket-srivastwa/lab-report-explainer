@@ -1,11 +1,13 @@
 import { Link } from "@tanstack/react-router";
 import { FileUp, Lock, Stethoscope } from "lucide-react";
+import { PersonNote } from "@/components/person-picker";
 
 /** First screen for people with no reports yet: upload a report, or start from symptoms. */
 export function GetStarted() {
   return <section aria-labelledby="get-started" className="space-y-6">
     <div className="space-y-2">
       <h1 id="get-started" className="text-3xl font-semibold tracking-tight">How would you like to start?</h1>
+      <PersonNote />
       <p className="text-muted-foreground">You can do both: upload a report and add your symptoms, and we'll look at them together.</p>
     </div>
     <div className="grid gap-4 md:grid-cols-2">

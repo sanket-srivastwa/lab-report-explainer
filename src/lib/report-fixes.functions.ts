@@ -23,7 +23,7 @@ export const resumeReport = createServerFn({ method: "POST" })
   .inputValidator((d) => z.object({ report_id: z.string().uuid() }).parse(d))
   .handler(async ({ data, context }): Promise<ResumeResult> => {
     const { supabase, userId } = context;
-    const { data: r } = await supabase.from("reports").select("id, user_id, file_path, status, record_type, created_at, summary, title, lab_name").eq("id", data.report_id).maybeSingle();
+    const { data: r } = await supabase.from("reports").select("id, user_id, member_id, file_path, status, record_type, created_at, summary, title, lab_name").eq("id", data.report_id).maybeSingle();
     if (!r || r.user_id !== userId || !r.file_path?.startsWith(`${userId}/`)) return { ok: false, error: "You do not have access to this report." };
     if (r.status === "done") return { ok: true, state: "done" };
     if (r.status === "processing") {
@@ -39,8 +39,8 @@ export const resumeReport = createServerFn({ method: "POST" })
         const { detectRecordType } = await import("@/lib/detect-record.server");
         const { samePersonGuard } = await import("@/lib/detect-record.functions");
         const { by, patient, ...d } = await detectRecordType(new Uint8Array(await file.arrayBuffer()));
-        const blocked = await samePersonGuard(supabase, { id: r.id, file_path: r.file_path }, patient, r.title || r.lab_name || "This report");
-        if (blocked) return { ok: false, error: "error" in blocked ? blocked.error : "This report looks like someone else's, so it was removed." };
+        const guard = await samePersonGuard(supabase, userId, { id: r.id, file_path: r.file_path, member_id: r.member_id }, patient, r.title || r.lab_name || "This report");
+        if (guard && "blocked" in guard) return { ok: false, error: "error" in guard.blocked ? guard.blocked.error : "This report looks like someone else's, so it was removed." };
         // Nobody is there to confirm, so take the best guess unless nothing could read it.
         if (by !== "none" && d.type !== type) { type = d.type; await supabase.from("reports").update({ record_type: type }).eq("id", r.id); }
       }
@@ -60,13 +60,14 @@ export const findMissingDates = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }): Promise<DatesResult> => {
     const { supabase, userId } = context;
-    const { data: reports, error } = await supabase.from("reports").select("id, file_path, title, lab_name, record_type")
+    const { data: reports, error } = await supabase.from("reports").select("id, member_id, file_path, title, lab_name, record_type")
       .eq("user_id", userId).eq("status", "done").is("report_date", null).order("created_at", { ascending: false }).limit(40);
     if (error) return { ok: false, error: "We couldn't load your reports." };
     const { readPdfPages } = await import("@/lib/report-pipeline.server");
     const { findPrintedDate } = await import("@/lib/report-date");
     const { birthDate } = await import("@/lib/health-data.server");
-    const dob = await birthDate(supabase);
+    const dobs = new Map<string, string | null>();
+    const dobOf = async (member: string | null) => { const k = member ?? "me"; if (!dobs.has(k)) dobs.set(k, await birthDate(supabase, userId, member)); return dobs.get(k) ?? null; };
     let fixed = 0;
     const missing: { id: string; label: string; is_lab: boolean }[] = [];
     for (const r of reports ?? []) {
@@ -77,7 +78,7 @@ export const findMissingDates = createServerFn({ method: "POST" })
         const { data: file } = await supabase.storage.from("reports").download(r.file_path);
         if (!file) throw new Error("download failed");
         const pages = await readPdfPages(new Uint8Array(await file.arrayBuffer()));
-        const date = findPrintedDate(pages.slice(0, 3).map(p => p.text).join("\n"), { dob });
+        const date = findPrintedDate(pages.slice(0, 3).map(p => p.text).join("\n"), { dob: await dobOf(r.member_id) });
         if (!date) { missing.push({ id: r.id, label, is_lab }); continue; }
         const { error: upErr } = await supabase.from("reports").update({ report_date: date }).eq("id", r.id).is("report_date", null);
         if (upErr) throw upErr;

@@ -23,7 +23,7 @@ export const Route = createFileRoute("/_authenticated/reports_/$reportId")({
     await Promise.all([
       context.queryClient.ensureQueryData(reportQuery(params.reportId)),
       context.queryClient.ensureQueryData(resultsQuery(params.reportId)),
-      context.queryClient.ensureQueryData(historyQuery),
+      context.queryClient.ensureQueryData(historyQuery()),
     ]);
   },
   pendingComponent: () => (

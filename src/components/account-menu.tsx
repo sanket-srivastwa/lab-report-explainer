@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useRouterState } from "@tanstack/react-router";
-import { CircleHelp, FileText, Info, LogOut, Mail, UserRound } from "lucide-react";
+import { CircleHelp, FileText, Info, LogOut, Mail, Share2, UserRound, UsersRound } from "lucide-react";
 import type { User } from "@supabase/supabase-js";
 import { Button } from "@/components/ui/button";
 import {
@@ -110,6 +110,18 @@ export function AccountMenu({ user, onLogout }: { user: User; onLogout: () => Pr
           <Link to="/my-reports">
             <FileText aria-hidden />
             My reports
+          </Link>
+        </DropdownMenuItem>
+        <DropdownMenuItem asChild className="px-3 py-2.5 text-base hover:bg-accent">
+          <Link to="/family">
+            <UsersRound aria-hidden />
+            Family
+          </Link>
+        </DropdownMenuItem>
+        <DropdownMenuItem asChild className="px-3 py-2.5 text-base hover:bg-accent">
+          <Link to="/share">
+            <Share2 aria-hidden />
+            Share with doctor
           </Link>
         </DropdownMenuItem>
         <DropdownMenuSeparator />

@@ -30,9 +30,9 @@ export const Route = createFileRoute("/_authenticated/my-reports")({
     ],
   }),
   loader: async ({ context, deps }) => {
-    const [reports] = await Promise.all([context.queryClient.ensureQueryData(reportsQuery), context.queryClient.ensureQueryData(trendsQuery)]);
+    const [reports] = await Promise.all([context.queryClient.ensureQueryData(reportsQuery()), context.queryClient.ensureQueryData(trendsQuery())]);
     const selected = selectedReportId(reports, deps.report);
-    if (selected) await Promise.all([context.queryClient.ensureQueryData(reportQuery(selected)), context.queryClient.ensureQueryData(resultsQuery(selected)), context.queryClient.ensureQueryData(historyQuery)]);
+    if (selected) await Promise.all([context.queryClient.ensureQueryData(reportQuery(selected)), context.queryClient.ensureQueryData(resultsQuery(selected)), context.queryClient.ensureQueryData(historyQuery())]);
   },
   pendingComponent: ReportsLoading,
   errorComponent: ReportsError,
@@ -42,9 +42,9 @@ export const Route = createFileRoute("/_authenticated/my-reports")({
 function ReportsPage() {
   const search = Route.useSearch();
   const navigate = Route.useNavigate();
-  const { data: reports } = useSuspenseQuery({ ...reportsQuery, refetchInterval: q => q.state.data?.some(r => r.status === "processing") ? 3000 : false });
+  const { data: reports } = useSuspenseQuery({ ...reportsQuery(), refetchInterval: q => q.state.data?.some(r => r.status === "processing") ? 3000 : false });
   const processing = reports.some(r => r.status === "processing");
-  const { data: rows } = useSuspenseQuery({ ...trendsQuery, refetchInterval: processing ? 3000 : false });
+  const { data: rows } = useSuspenseQuery({ ...trendsQuery(), refetchInterval: processing ? 3000 : false });
   const undated = reports.filter(r => r.status === "done" && !r.report_date).length;
   return <div className="space-y-6"><MissingDates count={undated} />{reports.length > 0 && <OwnerCheck />}<ReportsOverview reports={reports} rows={rows} {...(search.report ? { requested: search.report } : {})} onSelect={report => { void navigate({ to: ".", search: report ? { report } : {}, replace: true }); }} renderDetails={id => <Suspense fallback={<ReportsLoading />}><ReportDetails key={id} reportId={id} inline {...(search.filter ? { filterValue: search.filter } : {})} onFilterChange={filter => { void navigate({ to: ".", search: { report: id, ...(filter !== "all" ? { filter } : {}) }, replace: true }); }} /></Suspense>} /></div>;
 }
