@@ -7,7 +7,7 @@ import { z } from "zod";
 import { BadgeCheck, ChevronDown, Eye, Loader2, MessageSquareText, Share2, ShieldCheck, StopCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { activeScope } from "@/lib/active-person";
+import { useActiveScope } from "@/lib/active-person";
 import { SHARE_DURATIONS, type PublicDoctor, type ShareDuration } from "@/lib/doctor";
 import { personKey, type PersonId } from "@/lib/family";
 import { familyQuery } from "@/lib/family-client";
@@ -23,13 +23,24 @@ export const Route = createFileRoute("/_authenticated/share")({
 
 const dateText = (iso: string | null) => iso ? new Date(iso).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" }) : "";
 
+/** The person picked in the header, with a display name: the whole page is about them only. */
+function useSelectedPerson(): { id: PersonId; name: string; isMe: boolean } {
+  const { user } = Route.useRouteContext();
+  const { personId } = useActiveScope();
+  const { data: family = [] } = useQuery(familyQuery(user.id));
+  if (!personId) return { id: null, name: displayName(user.user_metadata) || "you", isMe: true };
+  return { id: personId, name: family.find(m => m.id === personId)?.name ?? "this family member", isMe: false };
+}
+
 function SharePage() {
   const { code: fromQr } = Route.useSearch();
+  const person = useSelectedPerson();
   return (
     <div className="mx-auto max-w-2xl space-y-10">
       <div className="space-y-2">
         <h1 className="flex items-center gap-3 text-3xl font-semibold tracking-tight"><Share2 className="size-7 text-primary" aria-hidden />Share with your doctor</h1>
-        <p className="text-lg text-muted-foreground">Ask your doctor for their clinic code, or scan the QR code at their clinic. You choose whose records and what to share, and you can stop at any time.</p>
+        <p className="text-lg text-muted-foreground">Ask your doctor for their clinic code, or scan the QR code at their clinic. You choose what to share, and you can stop at any time.</p>
+        <p className="text-muted-foreground">{person.isMe ? "Showing your own sharing." : `Showing ${person.name}'s sharing.`} To share someone else's records, switch person at the top.</p>
       </div>
       <DoctorQuestionsSection />
       <NewShare initialCode={fromQr ?? ""} />
@@ -38,10 +49,12 @@ function SharePage() {
   );
 }
 
-/** Doctors' questions waiting for an answer, one box per person (you or a family member). */
+/** Doctors' questions waiting for an answer from the selected person. */
 function DoctorQuestionsSection() {
   const { user } = Route.useRouteContext();
-  const { data: open = [] } = useQuery(openRequestsQuery(user.id));
+  const { personId } = useActiveScope();
+  const { data: all = [] } = useQuery(openRequestsQuery(user.id));
+  const open = all.filter(r => r.member_id === personId);
   // People stay on screen for this visit, so the "sent" confirmation doesn't vanish when the last answer goes.
   const [people, setPeople] = useState<string[]>([]);
   useEffect(() => { setPeople(p => [...p, ...[...new Set(open.map(r => r.member_id ?? "me"))].filter(k => !p.includes(k))]); }, [open]);
@@ -59,10 +72,10 @@ function NewShare({ initialCode }: { initialCode: string }) {
   const qc = useQueryClient();
   const find = useServerFn(findDoctorByCode);
   const share = useServerFn(shareWithDoctor);
-  const { data: family = [] } = useQuery(familyQuery(user.id));
+  const selected = useSelectedPerson();
+  const person = selected.id;
   const [code, setCode] = useState(initialCode);
   const [doctor, setDoctor] = useState<PublicDoctor | null>(null);
-  const [person, setPerson] = useState<PersonId>(activeScope().personId);
   const [what, setWhat] = useState<"all" | "pick">("all");
   const [picked, setPicked] = useState<string[]>([]);
   const [symptoms, setSymptoms] = useState(true);
@@ -71,8 +84,7 @@ function NewShare({ initialCode }: { initialCode: string }) {
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState<string | null>(null);
   const { data: reports = [] } = useQuery({ ...reportsQuery({ userId: user.id, personId: person }), enabled: !!doctor && what === "pick" });
-  const people: { id: PersonId; name: string }[] = [{ id: null, name: `Me${displayName(user.user_metadata) ? ` (${displayName(user.user_metadata)})` : ""}` }, ...family.map(m => ({ id: m.id, name: m.name }))];
-  const personName = people.find(p => p.id === person)?.name ?? "Me";
+  const personName = selected.isMe ? "you" : selected.name;
 
   async function lookUp(e: React.FormEvent) {
     e.preventDefault();
@@ -88,7 +100,7 @@ function NewShare({ initialCode }: { initialCode: string }) {
       .catch(() => ({ ok: false as const, error: "Could not share right now. Please try again." }));
     setBusy(false);
     if (!r.ok) { setError(r.error); return; }
-    setDone(`${personName.replace(/^Me.*/, "Your")}${personName.startsWith("Me") ? "" : "'s"} records are now shared with ${doctor!.full_name}.`);
+    setDone(`${selected.isMe ? "Your" : `${selected.name}'s`} records are now shared with ${doctor!.full_name}.`);
     setDoctor(null); setCode(""); setPicked([]); setWhat("all");
     await qc.invalidateQueries({ queryKey: ["my-shares"] });
   }
@@ -119,9 +131,10 @@ function NewShare({ initialCode }: { initialCode: string }) {
       </div>
       <p className="font-medium">Is this the doctor you're seeing? Only continue if it is.</p>
 
-      <Choice legend="Whose records?" value={personKey(person)} onChange={v => { setPerson(v === "me" ? null : v); setPicked([]); }}
-        options={people.map(p => [personKey(p.id), p.name] as [string, string])} />
-      <p className="-mt-3 text-sm text-muted-foreground">The doctor sees only this person. To share someone else too, share again for them.</p>
+      <div className="rounded-xl border border-border p-4">
+        <p className="font-medium">Sharing {selected.isMe ? `your own records${selected.name !== "you" ? ` (${selected.name})` : ""}` : `${selected.name}'s records`}</p>
+        <p className="text-sm text-muted-foreground">The doctor sees only this person. To share someone else, switch person at the top and share again.</p>
+      </div>
 
       <Choice legend="What to share" value={what} onChange={v => setWhat(v as "all" | "pick")}
         options={[["all", "All reports, including ones I add later"], ["pick", "Only reports I choose"]]} />
@@ -154,12 +167,13 @@ function NewShare({ initialCode }: { initialCode: string }) {
 function MyShares() {
   const list = useServerFn(listMyShares);
   const { data, isLoading } = useQuery({ queryKey: ["my-shares"], queryFn: async () => { const r = await list(); return r.ok ? r.shares : []; } });
-  const shares = data ?? [];
+  const selected = useSelectedPerson();
+  const shares = (data ?? []).filter(s => s.member_id === selected.id);
   if (isLoading) return null;
   return (
     <section aria-labelledby="my-shares" className="space-y-3">
       <h2 id="my-shares" className="text-2xl font-semibold">Shared with doctors</h2>
-      {!shares.length && <p className="text-muted-foreground">You haven't shared anything yet.</p>}
+      {!shares.length && <p className="text-muted-foreground">{selected.isMe ? "You haven't shared your records with a doctor yet." : `${selected.name}'s records aren't shared with a doctor yet.`}</p>}
       <ul className="space-y-3">{shares.map(s => <ShareRow key={s.id} s={s} />)}</ul>
     </section>
   );

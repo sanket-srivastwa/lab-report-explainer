@@ -8,7 +8,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { ImmersiveShell } from "@/components/immersive-shell";
 import { Urgent } from "@/components/symptom-checker";
 import { supabase } from "@/integrations/supabase/client";
-import { activeScope } from "@/lib/active-person";
+import { activeScope, setActivePerson, useActiveScope } from "@/lib/active-person";
 import { ext, type SymptomRequestsRow } from "@/lib/db-ext";
 import { splitQuestions } from "@/lib/doctor-questions";
 import { DOCTOR_ANSWERS_PREFIX } from "@/lib/symptom-history";
@@ -53,8 +53,10 @@ export const answeredQuestionsQuery = (userId: string) => queryOptions({
 export function SymptomRequestBanner({ userId }: { userId: string }) {
   const { data = [] } = useQuery(openRequestsQuery(userId));
   const onShare = useRouterState({ select: s => s.location.pathname === "/share" });
-  const r = data[0];
-  if (!r || onShare) return null;
+  const { personId } = useActiveScope();
+  // The Share page already lists the selected person's questions; the banner points to anyone else's.
+  const r = onShare ? data.find(x => x.member_id !== personId) : data[0];
+  if (!r) return null;
   const questions = splitQuestions(r.message);
   const more = data.slice(1).reduce((n, x) => n + splitQuestions(x.message).length, 0) + questions.length - 1;
   return (
@@ -64,7 +66,7 @@ export function SymptomRequestBanner({ userId }: { userId: string }) {
         <p className="min-w-0 flex-1">
           <span className="font-medium">{r.doctor_name}</span> asked {r.member_id ? `about ${r.patient_name}` : "you"}: <span className="text-muted-foreground">“{questions[0]}”{more > 0 ? ` and ${more} more question${more === 1 ? "" : "s"}` : ""}</span>
         </p>
-        <Button asChild size="sm"><Link to="/share" hash="doctor-questions">Answer</Link></Button>
+        <Button asChild size="sm"><Link to="/share" hash="doctor-questions" onClick={() => setActivePerson(r.member_id)}>Answer</Link></Button>
       </div>
     </div>
   );
