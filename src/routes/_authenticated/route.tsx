@@ -15,13 +15,14 @@ import { setActiveUser, useActiveScope } from "@/lib/active-person";
 import { personKey } from "@/lib/family";
 import { displayName } from "@/lib/profile";
 import { myRole, forgetRole } from "@/lib/roles-client";
+import { nextSearch } from "@/lib/auth-next";
 import { wantsDoctorAccount } from "@/lib/doctor";
 
 export const Route = createFileRoute("/_authenticated")({
   ssr: false,
   beforeLoad: async ({ location }) => {
     const { data } = await supabase.auth.getUser();
-    if (!data.user) throw redirect({ to: "/auth", search: { next: location.href } });
+    if (!data.user) throw redirect({ to: "/auth", search: nextSearch(location.href) });
     setActiveUser(data.user.id);
     // Doctor accounts have their own area; a doctor who just signed up finishes their details first.
     const role = await myRole(data.user.id);
