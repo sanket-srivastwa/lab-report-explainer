@@ -5,6 +5,7 @@ import { DoctorChat } from "@/components/doctor-chat";
 import { LogoMark } from "@/components/logo";
 import { ThemeSwitch } from "@/components/theme-switch";
 import { supabase } from "@/integrations/supabase/client";
+import { nextSearch } from "@/lib/auth-next";
 import { wantsDoctorAccount } from "@/lib/doctor";
 import { forgetRole, myRole } from "@/lib/roles-client";
 
@@ -13,7 +14,7 @@ export const Route = createFileRoute("/doctor")({
   ssr: false,
   beforeLoad: async ({ location }) => {
     const { data } = await supabase.auth.getUser();
-    if (!data.user) throw redirect({ to: "/auth", search: { next: location.href } });
+    if (!data.user) throw redirect({ to: "/auth", search: nextSearch(location.href) });
     const role = await myRole(data.user.id);
     const joining = location.pathname === "/doctor/join";
     if (role !== "doctor" && !joining) {

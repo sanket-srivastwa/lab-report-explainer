@@ -6,11 +6,12 @@ import { LogoMark } from "@/components/logo";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { nextSearch } from "@/lib/auth-next";
 import { SIGNUP_ROLE_KEY } from "@/lib/doctor";
 
 export const Route = createFileRoute("/auth")({
   // Where to go after signing in (e.g. the share page opened from a clinic QR code). Only paths on this site.
-  validateSearch: (s: Record<string, unknown>): { next?: string } => { const n = s["next"]; return typeof n === "string" && n.startsWith("/") && !n.startsWith("//") ? { next: n } : {}; },
+  validateSearch: (s: Record<string, unknown>): { next?: string } => nextSearch(s["next"]),
   head: () => ({
     meta: [
       { title: "Sign in · CareThread" },
